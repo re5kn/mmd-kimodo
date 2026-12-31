@@ -47,7 +47,7 @@ export function Sidebar(p: Props) {
       <section>
         <h2>モデル</h2>
         <button className="primary" onClick={() => modelInput.current?.click()} disabled={!!p.busy}>
-          モデル読込（PMX / ZIP）
+          モデル読込（PMX / VRM / ZIP）
         </button>
         <button onClick={() => folderInput.current?.click()} disabled={!!p.busy}>
           フォルダから読込
@@ -55,7 +55,7 @@ export function Sidebar(p: Props) {
         <input
           ref={modelInput}
           type="file"
-          accept=".pmx,.zip,.png,.jpg,.jpeg,.bmp,.tga,.gif,.spa,.sph,.dds"
+          accept=".pmx,.vrm,.zip,.png,.jpg,.jpeg,.bmp,.tga,.gif,.spa,.sph,.dds"
           multiple
           hidden
           onChange={(e) => {
@@ -76,7 +76,7 @@ export function Sidebar(p: Props) {
         />
         {m && m.pmxCandidates.length > 1 && (
           <label className="field">
-            PMX を選択
+            モデルを選択
             <select value={m.pmxPath} onChange={(e) => p.onSelectPmx(e.target.value)} disabled={!!p.busy}>
               {m.pmxCandidates.map((c) => (
                 <option key={c} value={c}>{c}</option>

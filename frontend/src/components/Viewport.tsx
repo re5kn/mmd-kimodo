@@ -37,7 +37,7 @@ export function Viewport({ onReady, onDropFiles, empty }: Props) {
       <div ref={hostRef} className="viewport-canvas" />
       {empty && (
         <div className="viewport-hint">
-          左の「モデル読込」から PMX（または ZIP / フォルダ）を開くか、ここにドラッグ&ドロップしてください
+          左の「モデル読込」から PMX / VRM（または ZIP / フォルダ）を開くか、ここにドラッグ&ドロップしてください
         </div>
       )}
     </div>

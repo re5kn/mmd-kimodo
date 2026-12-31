@@ -5,7 +5,7 @@ import { MotionEditorPanel } from './components/MotionEditorPanel';
 import { Sidebar } from './components/Sidebar';
 import { Timeline } from './components/Timeline';
 import { Viewport } from './components/Viewport';
-import { filesFromDrop, filesFromInput, isMotionFile } from './files';
+import { filesFromDrop, filesFromInput, isModelFile, isMotionFile } from './files';
 import { clipAt, clipContains, clipEnd, emptyMotion, newClipId, timelineEnd, type MotionClip } from './mmd/clips';
 import { bindMotion, type BoundMotion } from './mmd/motion';
 import { spliceMotion } from './mmd/splice';
@@ -94,9 +94,8 @@ export default function App() {
 
   const loadModelFiles = async (files: UploadFile[]) => {
     if (files.length === 0) return;
-    const hasModel = files.some((f) => /\.(pmx|zip)$/i.test(f.file.name));
-    if (!hasModel) {
-      setError('PMX ファイル（または ZIP）が含まれていません');
+    if (!files.some(isModelFile)) {
+      setError('PMX / VRM ファイル（または ZIP）が含まれていません');
       return;
     }
     const m = await run('モデルを読み込み中…', () => uploadModel(files));
