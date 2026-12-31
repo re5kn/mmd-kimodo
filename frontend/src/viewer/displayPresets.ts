@@ -37,7 +37,7 @@ export interface PresetMaterialSource {
   /** Blinn-Phong exponent ("反射強度"). */
   specularity: number;
   doubleSided: boolean;
-  /** Models converted from VRM: 0 = opaque (texture alpha ignored), above 0 = cut out below it. Default: alpha blending, as in MMD. */
+  /** Models converted from VRM or GLB: 0 = opaque (texture alpha ignored), above 0 = cut out below it. Default: alpha blending, as in MMD. */
   alphaCutoff?: number | null;
   map: THREE.Texture | null;
   /** Specular color (sRGB, PMX). Default: black. */

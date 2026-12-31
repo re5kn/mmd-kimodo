@@ -95,7 +95,7 @@ export default function App() {
   const loadModelFiles = async (files: UploadFile[]) => {
     if (files.length === 0) return;
     if (!files.some(isModelFile)) {
-      setError('PMX / VRM ファイル（または ZIP）が含まれていません');
+      setError('PMX / VRM / GLB ファイル（または ZIP）が含まれていません');
       return;
     }
     const m = await run('モデルを読み込み中…', () => uploadModel(files));

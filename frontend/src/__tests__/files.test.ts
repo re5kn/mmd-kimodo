@@ -4,6 +4,7 @@ import { isModelFile } from '../files';
 test.each([
   ['miku.pmx', true],
   ['Avatar.VRM', true],
+  ['hammer.glb', true],
   ['model.zip', true],
   ['walk.vmd', false],
   ['vrm.png', false],
