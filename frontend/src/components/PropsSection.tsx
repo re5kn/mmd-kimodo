@@ -1,20 +1,25 @@
 import { useRef } from 'react';
-import type { Prop, Vec3 } from '../props/props';
+import type { ModelDto } from '../api/types';
+import type { Prop } from '../props/props';
 import { missingTexturePaths } from '../viewer/sharedToons';
 import { NumberField } from './NumberField';
+import { PropAttach } from './PropAttach';
+import { VectorField } from './VectorField';
 
 interface Props {
   props: readonly Prop[];
+  main: ModelDto | null;
   busy: boolean;
   onAddFiles: (list: FileList | null) => void;
   /** Loads another model file of the prop's folder or ZIP. */
   onSelectFile: (prop: Prop, path: string) => void;
   onChange: (id: string, patch: Partial<Prop>) => void;
+  onAttach: (id: string, bone: string | null) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
 }
 
-/** Sidebar section: the props (Issue #36), each with its name, visibility and placement. */
+/** Sidebar section: the props (Issue #36), each with its name, visibility and placement, in the world or on a bone. */
 export function PropsSection(p: Props) {
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
@@ -62,7 +67,7 @@ export function PropsSection(p: Props) {
   );
 }
 
-function PropRow({ prop, busy, onSelectFile, onChange, onDuplicate, onDelete }: { prop: Prop } & Omit<Props, 'props' | 'onAddFiles'>) {
+function PropRow({ prop, main, busy, onSelectFile, onChange, onAttach, onDuplicate, onDelete }: { prop: Prop } & Omit<Props, 'props' | 'onAddFiles'>) {
   const set = (patch: Partial<Prop>) => onChange(prop.id, patch);
   const { model } = prop;
   const missing = missingTexturePaths(model.textures);
@@ -75,7 +80,7 @@ function PropRow({ prop, busy, onSelectFile, onChange, onDuplicate, onDelete }: 
         <button title="この小物を外す" onClick={() => onDelete(prop.id)}>削除</button>
       </div>
       <details>
-        <summary>配置</summary>
+        <summary>配置（{prop.attach ?? 'ワールド'}）</summary>
         {model.pmxCandidates.length > 1 && (
           <label className="field">
             ファイルを選択
@@ -84,6 +89,7 @@ function PropRow({ prop, busy, onSelectFile, onChange, onDuplicate, onDelete }: 
             </select>
           </label>
         )}
+        <PropAttach prop={prop} main={main} onAttach={(bone) => onAttach(prop.id, bone)} onHold={(hold) => set({ hold })} />
         <VectorField label="位置" value={prop.position} onChange={(position) => set({ position })} />
         <VectorField label="回転（度）" value={prop.rotation} step={5} onChange={(rotation) => set({ rotation })} />
         <div className="vector-field">
@@ -91,26 +97,8 @@ function PropRow({ prop, busy, onSelectFile, onChange, onDuplicate, onDelete }: 
           <NumberField label="拡大率" value={prop.scale} above={0} onChange={(scale) => set({ scale })} />
         </div>
       </details>
+      {prop.warning && <p className="physics-note error">{prop.warning}</p>}
       {missing.length > 0 && <p className="hint" title={missing.join('\n')}>テクスチャが {missing.length} 件見つかりません</p>}
     </>
-  );
-}
-
-const AXES = ['X', 'Y', 'Z'] as const;
-
-export function VectorField({ label, value, step, onChange }: { label: string; value: Vec3; step?: number; onChange: (v: Vec3) => void }) {
-  return (
-    <div className="vector-field">
-      <span>{label}</span>
-      {AXES.map((axis, i) => (
-        <NumberField
-          key={axis}
-          label={`${label} ${axis}`}
-          value={value[i]}
-          step={step}
-          onChange={(v) => onChange(value.map((old, k) => (k === i ? v : old)) as unknown as Vec3)}
-        />
-      ))}
-    </div>
   );
 }
