@@ -123,6 +123,40 @@ public class VrmConverterTests
         Assert.Equal(0, glass.EdgeSize);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SpringBonesBecomeRigidBodies(bool v0)
+    {
+        var m = Convert(v0).Model;
+        var collider = m.RigidBodies.Single(b => b.Name == "J_head_collider");
+        Assert.Equal(PmxRigidBodyMode.Static, collider.Mode);
+        Near(new Vector3(0, 17.5f, -0.25f), collider.Position);
+        Assert.Equal(0.625f, collider.Size.X, 0.001);
+
+        var hair = m.RigidBodies.Where(b => b.Mode != PmxRigidBodyMode.Static).ToArray();
+        Assert.Equal(["Hair1", "Hair2"], hair.Take(2).Select(b => b.Name));
+        Near(new Vector3(0, 16.875f, 1.25f), hair[0].Position);
+        Assert.All(hair, b => Assert.False((b.CollisionMask & (1 << b.Group)) != 0));
+        Assert.Equal(0, hair[0].GravityScale);
+        if (!v0) Assert.True(hair[1].GravityScale > 0);
+
+        // Hair1 hangs from the head, Hair2 from Hair1.
+        Assert.Equal("頭", m.Bones[m.RigidBodies[m.Joints[0].RigidBodyA].Bone].Name);
+        Assert.Equal("Hair1", m.RigidBodies[m.Joints[1].RigidBodyA].Name);
+        Near(new Vector3(0, 17.5f, 1.25f), m.Joints[0].Position);
+        Assert.True(m.Joints[0].SpringAngular.X > m.Joints[1].SpringAngular.X);
+    }
+
+    [Fact]
+    public void BodiesInsideAColliderDoNotCollide()
+    {
+        static bool Collides(ConvertedModel c) => c.Model.RigidBodies.Single(b => b.Name == "Hair1").CollisionMask != 0;
+        Assert.True(Collides(Convert(false)));
+        Assert.False(Collides(Convert(false, root =>
+            root["extensions"]!["VRMC_springBone"]!["colliders"]![0]!["shape"]!["sphere"]!["radius"] = 0.2)));
+    }
+
     [Fact]
     public void ConstraintsFollowTheArm()
     {

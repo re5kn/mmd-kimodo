@@ -64,6 +64,7 @@ public sealed class VrmConverter
         var mesh = new VrmMeshBuilder(_vrm, _world, _boneOfNode, _skeleton, ToPmx, DirectionToPmx).Build();
         var materials = new VrmMaterialBuilder(_vrm);
         var pmxMaterials = mesh.Materials.Select(m => materials.Build(m.Material, m.Indices.Count)).ToArray();
+        var (bodies, joints) = new VrmPhysicsBuilder(_vrm, _world, _boneOfNode, _skeleton.PositionOf, ToPmx).Build();
         return new ConvertedModel(new PmxModel
         {
             Version = 2,
@@ -75,6 +76,8 @@ public sealed class VrmConverter
             Materials = pmxMaterials,
             Bones = _skeleton.Build(),
             Morphs = mesh.Morphs,
+            RigidBodies = bodies,
+            Joints = joints,
         }, materials.Textures);
     }
 
