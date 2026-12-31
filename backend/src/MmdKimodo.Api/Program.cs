@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using MmdKimodo.Api.Services;
-using MmdKimodo.Core.Pmx;
 using MmdKimodo.Core.Vmd;
 
 const long MaxUploadBytes = 1024L * 1024 * 1024; // 1 GiB
@@ -38,7 +37,7 @@ var api = app.MapGroup("/api");
 
 api.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-// Upload a model: one or more files (PMX + textures, or a .zip of the model folder).
+// Upload a model: one or more files (PMX + textures, VRM, or a .zip of the model folder).
 // Optional form field "paths" (one per file, same order) carries folder-relative paths.
 api.MapPost("/models", async (HttpRequest request, UploadStore store, CancellationToken ct) =>
 {
@@ -60,7 +59,7 @@ api.MapPost("/models", async (HttpRequest request, UploadStore store, Cancellati
     return LoadModel(store, upload, form["pmx"].FirstOrDefault());
 }).DisableAntiforgery();
 
-// Re-load another PMX from an existing upload (when the folder contains several).
+// Re-load another model file from an existing upload (when the folder contains several).
 api.MapGet("/uploads/{id}/model", (string id, string? pmx, UploadStore store) =>
 {
     var upload = store.Get(id);
@@ -164,29 +163,24 @@ app.Run();
 
 static IResult LoadModel(UploadStore store, UploadStore.Upload upload, string? requestedPmx)
 {
-    var candidates = upload.PmxCandidates;
+    var candidates = upload.ModelCandidates;
     if (candidates.Length == 0)
     {
-        return Results.BadRequest(new { error = "No .pmx file found in the upload.", uploadId = upload.Id });
+        return Results.BadRequest(new { error = "PMX または VRM ファイルが含まれていません", uploadId = upload.Id });
     }
-    var pmx = requestedPmx is null
+    var path = requestedPmx is null
         ? candidates[0]
         : candidates.FirstOrDefault(c => c.Equals(UploadStore.SanitizeRelativePath(requestedPmx), StringComparison.OrdinalIgnoreCase));
-    if (pmx is null) return Results.NotFound(new { error = $"PMX '{requestedPmx}' not found." });
+    if (path is null) return Results.NotFound(new { error = $"Model '{requestedPmx}' not found." });
 
     try
     {
-        var model = PmxReader.Read(store.GetFilePath(upload, pmx)!);
-        var dto = DtoMapper.ToDto(model, upload.Id, pmx, candidates, tex =>
-        {
-            var rel = store.ResolveTexture(upload, pmx, tex);
-            return rel is null ? null : $"/api/uploads/{upload.Id}/files/{string.Join('/', rel.Split('/').Select(Uri.EscapeDataString))}";
-        });
-        return Results.Ok(dto);
+        return Results.Ok(ModelLoader.Load(store, upload, path, candidates));
     }
     catch (Exception e) when (e is InvalidDataException or EndOfStreamException)
     {
-        return Results.BadRequest(new { error = $"PMX parse error: {e.Message}", uploadId = upload.Id });
+        var format = Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
+        return Results.BadRequest(new { error = $"{format} parse error: {e.Message}", uploadId = upload.Id });
     }
 }
 
