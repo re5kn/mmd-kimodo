@@ -210,7 +210,7 @@ public sealed class VrmConverter
             var joints = skins[node.Skin].Items("joints").Select(j => j.GetInt32()).ToArray();
             foreach (var p in _gltf.Root.Items("meshes")[node.Mesh].Items("primitives"))
             {
-                foreach (var (ids, weights) in VrmMeshBuilder.ReadSkin(_gltf, p))
+                foreach (var (ids, weights) in GltfSkin.ReadWeights(_gltf, p))
                 {
                     for (int i = 0; i < ids.Length; i++) if (weights[i] > 0) used.Add(joints[ids[i]]);
                 }

@@ -79,14 +79,6 @@ internal sealed class VrmMeshBuilder(
         }
     }
 
-    /// <summary>Joint indices and weights (4 per vertex) of each JOINTS_n / WEIGHTS_n pair.</summary>
-    public static IEnumerable<(int[] Joints, float[] Weights)> ReadSkin(GlbDocument gltf, JsonElement primitive)
-    {
-        var attributes = primitive.Prop("attributes");
-        for (int set = 0; attributes.Int($"JOINTS_{set}") is >= 0 and var ja && attributes.Int($"WEIGHTS_{set}") is >= 0 and var wa; set++)
-            yield return (gltf.ReadInts(ja, 4), gltf.ReadFloats(wa, 4));
-    }
-
     private void AddVertices(int nodeIndex, GltfNode node, JsonElement primitive, Matrix3x2 uvTransform)
     {
         var attributes = primitive.Prop("attributes");
@@ -146,7 +138,7 @@ internal sealed class VrmMeshBuilder(
     private Func<int, (Matrix4x4 Matrix, List<(int Bone, float Weight)> Influences)> VertexPose(
         int nodeIndex, GltfNode node, JsonElement primitive, int count)
     {
-        var sets = node.Skin >= 0 ? ReadSkin(_gltf, primitive).ToArray() : [];
+        var sets = node.Skin >= 0 ? GltfSkin.ReadWeights(_gltf, primitive).ToArray() : [];
         if (sets.Length == 0)
         {
             // A rigid mesh, e.g. glasses attached to the head.
@@ -154,10 +146,7 @@ internal sealed class VrmMeshBuilder(
             var rigid = (world[nodeIndex], new List<(int, float)> { (bone >= 0 ? bone : skeleton.Center, 1f) });
             return _ => rigid;
         }
-        var skin = _gltf.Root.Items("skins")[node.Skin];
-        var joints = skin.Items("joints").Select(j => j.GetInt32()).ToArray();
-        var inverse = skin.Int("inverseBindMatrices") is >= 0 and var ib ? _gltf.ReadFloats(ib, 16) : null;
-        var matrices = joints.Select((j, k) => (inverse is null ? Matrix4x4.Identity : MatrixAt(inverse, k)) * world[j]).ToArray();
+        var (joints, matrices) = GltfSkin.ReadJoints(_gltf, node.Skin, world);
         return i =>
         {
             var sum = new Matrix4x4();
@@ -193,10 +182,4 @@ internal sealed class VrmMeshBuilder(
     }
 
     private static Vector3 At(float[] a, int i) => new(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
-
-    private static Matrix4x4 MatrixAt(float[] a, int i)
-    {
-        var m = a.AsSpan(i * 16, 16);
-        return new Matrix4x4(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
-    }
 }
