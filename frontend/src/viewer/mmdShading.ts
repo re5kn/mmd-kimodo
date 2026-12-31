@@ -23,8 +23,8 @@ import { createSkinLightUniforms, type SkinLightUniforms } from './skinLight';
  * plumbing stay three.js's; only the final color is replaced.
  */
 
-/** PMX sphere modes. */
-export const SphereMode = { None: 0, Multiply: 1, Add: 2, SubTexture: 3 } as const;
+/** PMX sphere modes. Matcap (not in PMX) is VRM's: added in linear light, where it is much fainter than Add. */
+export const SphereMode = { None: 0, Multiply: 1, Add: 2, SubTexture: 3, Matcap: 4 } as const;
 
 /** MMD's default light color (154 / 255 gray). */
 export const MMD_LIGHT_COLOR = 154 / 255;
@@ -92,7 +92,9 @@ const FRAGMENT_MAIN = /* glsl */ `
     #endif
     vec4 mmdSph = texture2D( mmdSphere, mmdSphereUv );
     vec3 mmdSphColor = sRGBTransferOETF( mmdSph ).rgb * mmdSphereMul.rgb + mmdSphereAdd.rgb;
-    #if MMD_SPHERE_MODE == 2
+    #if MMD_SPHERE_MODE == 4
+      mmdColor = sRGBTransferOETF( sRGBTransferEOTF( vec4( mmdColor, 1.0 ) ) + vec4( sRGBTransferEOTF( vec4( mmdSphColor, 1.0 ) ).rgb, 0.0 ) ).rgb;
+    #elif MMD_SPHERE_MODE == 2
       mmdColor += mmdSphColor;
     #else
       mmdColor *= mmdSphColor;

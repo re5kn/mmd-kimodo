@@ -330,7 +330,7 @@ export class MmdViewer {
 
     const sphereFor = (index: number, mode: number) => {
       const map = index >= 0 ? textures[index] : null;
-      if (!map || mode === SphereMode.None || mode > SphereMode.SubTexture) return null;
+      if (!map || mode === SphereMode.None || mode > SphereMode.Matcap) return null;
       // Sub-texture spheres need additional UV1; without it MMD shows nothing either.
       if (mode === SphereMode.SubTexture && !hasSubUv) return null;
       return { map, mode };

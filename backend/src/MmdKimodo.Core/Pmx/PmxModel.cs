@@ -70,7 +70,7 @@ public sealed class PmxMaterial
     public float EdgeSize { get; init; }
     public int TextureIndex { get; init; }
     public int SphereTextureIndex { get; init; }
-    /// <summary>0 = off, 1 = multiply (sph), 2 = add (spa), 3 = sub texture.</summary>
+    /// <summary>0 = off, 1 = multiply (sph), 2 = add (spa), 3 = sub texture. 4 = matcap: not part of PMX, added in linear light (VRM).</summary>
     public byte SphereMode { get; init; }
     public bool SharedToon { get; init; }
     /// <summary>Texture index, or 0-9 for toon01..toon10 when <see cref="SharedToon"/>.</summary>
