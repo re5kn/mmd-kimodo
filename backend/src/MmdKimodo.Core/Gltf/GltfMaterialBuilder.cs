@@ -37,8 +37,8 @@ internal sealed class GltfMaterialBuilder(GlbDocument gltf, GltfMaterial[] mater
             // Opaque and cut-out materials ignore the color's alpha as well.
             Diffuse = new Vector4(color, m.AlphaMode == GltfAlphaMode.Blend ? m.Color.W : 1),
             Ambient = color * Ambient,
-            Specular = Vector3.Zero,
-            Specularity = 5,
+            Specular = m.Specular,
+            Specularity = m.Specularity,
             Flags = PmxMaterialFlags.GroundShadow | PmxMaterialFlags.SelfShadowMap | PmxMaterialFlags.SelfShadow
                 | (m.DoubleSided ? PmxMaterialFlags.DoubleSided : 0) | (edge ? PmxMaterialFlags.Edge : 0),
             EdgeColor = new Vector4(m.OutlineColor, 1),
@@ -62,7 +62,8 @@ internal sealed class GltfMaterialBuilder(GlbDocument gltf, GltfMaterial[] mater
     private int TextureSlot(int texture)
     {
         if (texture < 0) return -1;
-        int source = gltf.Root.Items("textures")[texture].Int("source");
+        var t = gltf.Root.Items("textures")[texture];
+        int source = t.Prop("extensions").Prop("EXT_texture_webp").Int("source", t.Int("source"));
         if (source < 0) return -1;
         if (_imageSlots.TryGetValue(source, out int slot)) return slot;
         var image = gltf.Root.Items("images")[source];

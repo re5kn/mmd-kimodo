@@ -11,6 +11,8 @@ public sealed record GltfMaterial
     public required string Name { get; init; }
     public Vector4 Color { get; init; } = Vector4.One;
     public int Texture { get; init; } = -1;
+    /// <summary>Which TEXCOORD_n the texture uses.</summary>
+    public int TexCoord { get; init; }
     /// <summary>Applied to the texture coordinates.</summary>
     public Matrix3x2 UvTransform { get; init; } = Matrix3x2.Identity;
     /// <summary>Color of the shadow side, or null when the material is unlit.</summary>
@@ -26,13 +28,48 @@ public sealed record GltfMaterial
     /// <summary>Outline width in meters (0: none).</summary>
     public float OutlineWidth { get; init; }
     public Vector3 OutlineColor { get; init; }
+    /// <summary>Highlight color and Blinn-Phong exponent, as in PMX.</summary>
+    public Vector3 Specular { get; init; }
+    public float Specularity { get; init; } = 5;
 
     /// <summary>MMD draws in material order: solid ones first, then blended ones by their render queue.</summary>
     public (int, int) DrawOrder => ((int)AlphaMode, AlphaMode == GltfAlphaMode.Blend ? RenderQueue : 0);
 }
 
-internal static class GltfMaterialReader
+public static class GltfMaterialReader
 {
+    /// <summary>Reflectance of non-metals facing the viewer.</summary>
+    private const float DielectricReflectance = 0.04f;
+    /// <summary>Exponent of the smoothest surface that the viewer tells apart (roughness 0.2).</summary>
+    private const float MaxSpecularity = 1248;
+
+    /// <summary>glTF material with its metalness and roughness turned into a PMX highlight.</summary>
+    public static GltfMaterial ReadPbr(JsonElement m, int index)
+    {
+        var material = Read(m, index);
+        if (material.ShadeColor is null) return material; // unlit
+        var pbr = m.Prop("pbrMetallicRoughness");
+        // With a texture the factors (usually 1) only scale values in the image, which
+        // is not decoded here: assume a half rough non-metal.
+        bool textured = pbr.Prop("metallicRoughnessTexture") is not null;
+        float metallic = textured ? 0 : Math.Clamp(pbr.Float("metallicFactor", 1), 0, 1);
+        float roughness = Math.Clamp(pbr.Float("roughnessFactor", 1), 0, 1) * (textured ? 0.5f : 1);
+
+        // Exponent with the same highlight width as GGX: n = 2 / α² - 2, α = roughness².
+        // The viewer's PBR preset turns it back into the roughness.
+        float alpha = roughness * roughness;
+        float exponent = Math.Min(2 / Math.Max(alpha * alpha, 1e-6f) - 2, MaxSpecularity);
+        // A wider highlight is dimmer (Blinn-Phong normalization) and fades out when fully rough.
+        float strength = Math.Min((exponent + 2) / 8, 1 / DielectricReflectance) * (1 - roughness);
+        var color = new Vector3(material.Color.X, material.Color.Y, material.Color.Z);
+        var reflectance = Vector3.Lerp(new Vector3(DielectricReflectance), color, metallic);
+        return material with
+        {
+            Specular = Vector3.Clamp(reflectance * strength, Vector3.Zero, Vector3.Lerp(Vector3.One, color, metallic)),
+            Specularity = exponent,
+        };
+    }
+
     /// <summary>glTF material, with the VRM 1.0 MToon extension when present.</summary>
     public static GltfMaterial Read(JsonElement m, int index)
     {
@@ -51,7 +88,11 @@ internal static class GltfMaterialReader
             Name = MaterialName(m, index),
             Color = color,
             Texture = texture.Int("index"),
-            UvTransform = new Matrix3x2(scale[0], 0, 0, scale[1], offset[0], offset[1]),
+            TexCoord = transform.Int("texCoord", texture.Int("texCoord", 0)),
+            // Positive angles turn counter-clockwise as seen on the image, whose V axis points down.
+            UvTransform = Matrix3x2.CreateScale(scale[0], scale[1])
+                * Matrix3x2.CreateRotation(-transform.Float("rotation", 0))
+                * Matrix3x2.CreateTranslation(offset[0], offset[1]),
             ShadeColor = unlit ? null
                 : mtoon is not null ? ToSrgb(mtoon.Vec3("shadeColorFactor"))
                 // Plain glTF materials have no shade color: a neutral, soft shadow.

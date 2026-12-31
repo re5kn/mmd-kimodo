@@ -58,12 +58,12 @@ internal sealed class VrmMeshBuilder(
             if (mode != 4) continue; // points, lines and strips do not occur in VRM avatars
             int material = p.Int("material");
             if (material < 0 || material >= vrm.Materials.Length) throw new InvalidDataException("A mesh has no material.");
-            var uv = vrm.Materials[material].UvTransform;
-            var key = $"{p.Prop("attributes")}|{p.Prop("targets")}|{uv}";
+            var source = vrm.Materials[material];
+            var key = $"{p.Prop("attributes")}|{p.Prop("targets")}|{source.TexCoord}|{source.UvTransform}";
             if (!added.TryGetValue(key, out int start))
             {
                 added[key] = start = _vertices.Count;
-                AddVertices(nodeIndex, node, p, uv);
+                AddVertices(nodeIndex, node, p, source);
             }
             int count = _vertices.Count - start;
             var indices = p.Int("indices") is >= 0 and var ia ? _gltf.ReadInts(ia, 1) : Enumerable.Range(0, count).ToArray();
@@ -79,13 +79,13 @@ internal sealed class VrmMeshBuilder(
         }
     }
 
-    private void AddVertices(int nodeIndex, GltfNode node, JsonElement primitive, Matrix3x2 uvTransform)
+    private void AddVertices(int nodeIndex, GltfNode node, JsonElement primitive, GltfMaterial material)
     {
         var attributes = primitive.Prop("attributes");
         var positions = _gltf.ReadFloats(attributes.Int("POSITION"), 3);
         int count = positions.Length / 3, start = _vertices.Count;
         var normals = attributes.Int("NORMAL") is >= 0 and var na ? _gltf.ReadFloats(na, 3) : new float[count * 3];
-        var uvs = attributes.Int("TEXCOORD_0") is >= 0 and var ta ? _gltf.ReadFloats(ta, 2) : new float[count * 2];
+        var uvs = attributes.Int($"TEXCOORD_{material.TexCoord}") is >= 0 and var ta ? _gltf.ReadFloats(ta, 2) : new float[count * 2];
         var pose = VertexPose(nodeIndex, node, primitive, count);
 
         var matrices = new Matrix4x4[count];
@@ -100,7 +100,7 @@ internal sealed class VrmMeshBuilder(
             {
                 Position = position,
                 Normal = normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY,
-                Uv = Vector2.Transform(new Vector2(uvs[i * 2], uvs[i * 2 + 1]), uvTransform),
+                Uv = Vector2.Transform(new Vector2(uvs[i * 2], uvs[i * 2 + 1]), material.UvTransform),
                 EdgeScale = 1,
             };
             weights.Clear();
