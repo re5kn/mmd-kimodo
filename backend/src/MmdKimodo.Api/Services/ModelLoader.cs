@@ -29,6 +29,19 @@ public static class ModelLoader
         return DtoMapper.ToDto(model, upload.Id, path, candidates, tex => FileUrl(upload, folder + tex));
     }
 
+    /// <summary>
+    /// The model as PMX data for Kimodo. Kimodo fits motions to the bones only, so a
+    /// converted model is sent without its mesh.
+    /// </summary>
+    public static Stream OpenAsPmx(string file)
+    {
+        if (!IsVrm(file)) return File.OpenRead(file);
+        var stream = new MemoryStream();
+        PmxSkeletonWriter.Write(VrmConverter.Convert(VrmReader.Read(file)).Model, stream);
+        stream.Position = 0;
+        return stream;
+    }
+
     private static string FileUrl(UploadStore.Upload upload, string relativePath)
         => $"/api/uploads/{upload.Id}/files/{string.Join('/', relativePath.Split('/').Select(Uri.EscapeDataString))}";
 }

@@ -129,13 +129,14 @@ api.MapPost("/kimodo/generate", async (GenerateRequest req, UploadStore store, K
     var invalid = KimodoClient.Validate(req.Prompt, req.Duration);
     if (invalid is not null) return Results.BadRequest(new { error = invalid });
     var upload = store.Get(req.UploadId);
-    var pmxPath = upload is null ? null : store.GetFilePath(upload, req.PmxPath);
-    if (pmxPath is null || !pmxPath.EndsWith(".pmx", StringComparison.OrdinalIgnoreCase))
+    var modelPath = upload is null ? null : store.GetFilePath(upload, req.PmxPath);
+    if (modelPath is null || !ModelLoader.IsModelFile(modelPath))
         return Results.NotFound(new { error = "モデルが見つかりません。読み込み直してください" });
 
     try
     {
-        var vmd = await kimodo.GenerateAsync(req.Prompt!, req.Duration, pmxPath, ct);
+        await using var pmx = ModelLoader.OpenAsPmx(modelPath);
+        var vmd = await kimodo.GenerateAsync(req.Prompt!, req.Duration, pmx, ct);
         using var ms = new MemoryStream(vmd);
         var motion = VmdReader.Read(ms);
         // Kimodo keys every frame; drop the keys linear interpolation reproduces.

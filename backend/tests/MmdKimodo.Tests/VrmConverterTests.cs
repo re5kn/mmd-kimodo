@@ -187,6 +187,21 @@ public class VrmConverterTests
     private static int Index(JsonArray nodes, string name) => nodes.TakeWhile(n => (string?)n!["name"] != name).Count();
 
     [Fact]
+    public void SkeletonSurvivesAsPmx()
+    {
+        var m = Convert(false).Model;
+        using var ms = new MemoryStream();
+        PmxSkeletonWriter.Write(m, ms);
+        ms.Position = 0;
+        var read = PmxReader.Read(ms);
+        Assert.Equal(m.Name, read.Name);
+        Assert.Empty(read.Vertices);
+        Assert.Equal(m.Bones.Select(b => (b.Name, b.Position, b.Parent, b.Flags, b.TailBone, b.AppendParent)),
+            read.Bones.Select(b => (b.Name, b.Position, b.Parent, b.Flags, b.TailBone, b.AppendParent)));
+        Assert.Equal(m.Bones.Where(b => b.Ik is not null).Select(b => b.Ik!.Links.Length), read.Bones.Where(b => b.Ik is not null).Select(b => b.Ik!.Links.Length));
+    }
+
+    [Fact]
     public void RejectsBrokenFiles()
     {
         Assert.Contains("leftHand", Assert.Throws<InvalidDataException>(() => Convert(false, root =>
