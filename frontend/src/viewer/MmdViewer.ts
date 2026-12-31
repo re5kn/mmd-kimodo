@@ -30,6 +30,7 @@ import { createSharedToonTextures, sharedToonIndexFromPath } from './sharedToons
 import { SUB_UV_ATTRIBUTE, SphereMode, createMmdLightUniform } from './mmdShading';
 import { DEFAULT_LIGHTING, resolveLighting, type LightingSettings } from './lighting';
 import { DEFAULT_EFFECTS, PostEffects, effectsActive, resolveToneMapping, type EffectSettings } from './postEffects';
+import { cutOutlines } from './outlineCutout';
 import { ShadowRig, shadowBounds } from './shadows';
 import { createSkinLightUniforms, isSkinMaterial, skinLightStore, skinLightSwitch, updateSkinLightUniforms } from './skinLight';
 
@@ -181,6 +182,9 @@ export class MmdViewer {
     this.scene.add(this.grid);
 
     this.sharedToons = createSharedToonTextures();
+    this.scene.onBeforeRender = () => {
+      if (Array.isArray(this.mesh?.material)) cutOutlines(this.mesh.material, this.materialSources);
+    };
 
     this.applyPresetLighting();
 
