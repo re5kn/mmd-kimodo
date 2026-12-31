@@ -62,6 +62,8 @@ public sealed class VrmConverter
     private ConvertedModel Convert()
     {
         var mesh = new VrmMeshBuilder(_vrm, _world, _boneOfNode, _skeleton, ToPmx, DirectionToPmx).Build();
+        var materials = new VrmMaterialBuilder(_vrm);
+        var pmxMaterials = mesh.Materials.Select(m => materials.Build(m.Material, m.Indices.Count)).ToArray();
         return new ConvertedModel(new PmxModel
         {
             Version = 2,
@@ -69,10 +71,11 @@ public sealed class VrmConverter
             Comment = _vrm.Comment,
             Vertices = mesh.Vertices,
             Indices = mesh.Materials.SelectMany(m => m.Indices).ToArray(),
-            Materials = mesh.Materials.Select(m => new PmxMaterial { Name = _vrm.Materials[m.Material].Name, Diffuse = _vrm.Materials[m.Material].Color, IndexCount = m.Indices.Count }).ToArray(),
+            Textures = materials.Textures.Select(t => t.Path).ToArray(),
+            Materials = pmxMaterials,
             Bones = _skeleton.Build(),
             Morphs = mesh.Morphs,
-        }, []);
+        }, materials.Textures);
     }
 
     // ---- space

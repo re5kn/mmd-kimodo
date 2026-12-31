@@ -92,6 +92,37 @@ public class VrmConverterTests
         Near(new Vector3(0, 0.125f, -0.25f), offset.Offset);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConvertsMaterials(bool v0)
+    {
+        var (m, textures) = Convert(v0);
+        // Solid materials are drawn before blended ones, whatever the file's order.
+        Assert.Equal(["Skin", "Glass"], m.Materials.Select(x => x.Name));
+
+        var skin = m.Materials[0];
+        Assert.Equal(Vector4.One, skin.Diffuse);
+        Assert.Equal(0.4f, skin.AlphaCutoff!.Value, 0.001);
+        Assert.True(skin.Flags.HasFlag(PmxMaterialFlags.DoubleSided | PmxMaterialFlags.Edge));
+        Assert.Equal(0.8f, skin.EdgeSize, 0.001);
+        Assert.Equal("00_Skin_01.png", m.Textures[skin.TextureIndex]);
+        Assert.Equal(SampleVrm.Image, textures[skin.TextureIndex].Data);
+        Assert.Equal(m.Textures, textures.Select(t => t.Path));
+
+        // Toon: white where lit (top row, stored last), shade color / base color at the bottom.
+        var toon = textures[skin.ToonIndex].Data;
+        Assert.Equal("BM", System.Text.Encoding.ASCII.GetString(toon, 0, 2));
+        Assert.Equal([128, 128, 255], toon[54..57]);
+        Assert.Equal([255, 255, 255], toon[^3..]);
+
+        var glass = m.Materials[1];
+        Assert.Null(glass.AlphaCutoff);
+        Assert.Equal(0.5f, glass.Diffuse.W);
+        Assert.Equal(-1, glass.ToonIndex);
+        Assert.Equal(0, glass.EdgeSize);
+    }
+
     [Fact]
     public void ConstraintsFollowTheArm()
     {
