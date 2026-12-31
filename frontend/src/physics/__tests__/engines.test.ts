@@ -106,6 +106,33 @@ describe.each(ENGINES)('%s', (_name, createEngine) => {
     engine.dispose();
   });
 
+  test('gravityScale multiplies the gravity of one body', () => {
+    // Two free bodies falling side by side.
+    const free = (scale?: number) => {
+      const model: PhysicsModel = {
+        bones: [bone('root', [0, 50, 0], -1)],
+        rigidBodies: [{ ...body('ball', 0, [0, 50, 0], 1), linearDamping: 0, gravityScale: scale }],
+        joints: [],
+      };
+      const engine = createEngine();
+      engine.setup(model);
+      const solver = new PoseSolver(model.bones);
+      solver.solve();
+      engine.reset(solver.world);
+      const out = [new Matrix4()];
+      engine.getRigidBodyTransforms(out);
+      const before = out[0].elements[13];
+      run(engine, solver, 0.2);
+      engine.getRigidBodyTransforms(out);
+      engine.dispose();
+      return { before, fall: before - out[0].elements[13] };
+    };
+    const normal = free();
+    expect(normal.fall).toBeGreaterThan(0.5);
+    expect(free(0).fall).toBeCloseTo(0, 3);
+    expect(free(0.5).fall / normal.fall).toBeCloseTo(0.5, 1);
+  });
+
   test('reset settles the hair without tearing joints', () => {
     const model = ponytail();
     const engine = createEngine();

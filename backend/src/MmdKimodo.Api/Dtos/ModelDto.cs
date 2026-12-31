@@ -128,7 +128,9 @@ public sealed record RigidBodyDto(
     float AngularDamping,
     float Restitution,
     float Friction,
-    int Mode);
+    int Mode,
+    /// <summary>Multiplies gravity for this body (1 for PMX models).</summary>
+    float GravityScale = 1);
 
 public sealed record JointDto(
     string Name,

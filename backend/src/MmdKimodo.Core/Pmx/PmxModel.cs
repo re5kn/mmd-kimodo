@@ -219,7 +219,7 @@ public enum PmxRigidBodyMode : byte
 }
 
 /// <summary>Rigid body. Size: sphere (radius, -, -), box (half extents), capsule (radius, height, -).</summary>
-public sealed class PmxRigidBody
+public sealed record PmxRigidBody
 {
     public string Name { get; init; } = "";
     public string NameEn { get; init; } = "";
@@ -240,6 +240,8 @@ public sealed class PmxRigidBody
     public float Restitution { get; init; }
     public float Friction { get; init; }
     public PmxRigidBodyMode Mode { get; init; }
+    /// <summary>Not part of PMX, set for models converted from other formats: multiplies gravity for this body.</summary>
+    public float GravityScale { get; init; } = 1;
 }
 
 /// <summary>Joint between two rigid bodies (type 0 = 6DOF spring).</summary>
