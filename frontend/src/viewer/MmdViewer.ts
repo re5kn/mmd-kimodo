@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { ModelDto } from '../api/types';
+import { shownBoneMatrix } from '../props/attach';
 import type { Prop } from '../props/props';
 import { MorphApplier } from '../mmd/morph';
 import { MaterialMorphEvaluator, type MaterialMorphState } from '../mmd/materialMorph';
@@ -187,6 +188,7 @@ export class MmdViewer {
       if (Array.isArray(this.mesh?.material)) cutOutlines(this.mesh.material, this.resources!.materialSources);
       this.props.cutOutlines();
     };
+    this.props.boneMatrix = (name) => this.boneMatrix(name);
     this.scene.add(this.props.group);
 
     this.applyPresetLighting();
@@ -345,6 +347,12 @@ export class MmdViewer {
     this.needsRender = true;
   }
 
+  /** World matrix (PMX) of the bone with this name, as shown. */
+  private boneMatrix(name: string): THREE.Matrix4 | null {
+    const index = this.model?.bones.findIndex((b) => b.name === name) ?? -1;
+    return this.solver && this.model && index >= 0 ? shownBoneMatrix(this.solver, this.model.bones, index) : null;
+  }
+
   setMotion(motion: BoundMotion | null): void {
     // The app passes the playing clip's motion on every frame change; only a
     // different motion restarts the simulation (otherwise physics would be
@@ -499,6 +507,8 @@ export class MmdViewer {
       this.materialMorphStates = states;
       this.applyMaterialMorphs();
     }
+    // Last, so attached props follow this frame's IK and physics.
+    this.props.place();
     this.needsRender = true;
   }
 
