@@ -1,26 +1,24 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
-using MmdKimodo.Core.Gltf;
 using MmdKimodo.Core.Pmx;
 
-namespace MmdKimodo.Core.Vrm;
+namespace MmdKimodo.Core.Gltf;
 
 /// <summary>
-/// MToon materials as PMX materials: the shade color and the position and
+/// glTF and MToon materials as PMX materials: the shade color and the position and
 /// softness of the shading border become a toon image, the matcap a
 /// sphere map. Embedded images are handed out as files.
 /// </summary>
-internal sealed class VrmMaterialBuilder(VrmModel vrm)
+internal sealed class GltfMaterialBuilder(GlbDocument gltf, GltfMaterial[] materials)
 {
     /// <summary>
     /// Ambient share of the base color. MMD's default light is 154/255 = 0.6, so
-    /// diffuse × light + ambient gives exactly the VRM color on the lit side.
+    /// diffuse × light + ambient gives exactly the source color on the lit side.
     /// </summary>
     private const float Ambient = 0.4f;
     private const int ToonHeight = 64;
 
-    private readonly GlbDocument _gltf = vrm.Gltf;
     private readonly List<ConvertedTexture> _textures = [];
     private readonly Dictionary<int, int> _imageSlots = [];
     private readonly Dictionary<string, int> _toonSlots = [];
@@ -29,7 +27,7 @@ internal sealed class VrmMaterialBuilder(VrmModel vrm)
 
     public PmxMaterial Build(int material, int indexCount)
     {
-        var m = vrm.Materials[material];
+        var m = materials[material];
         var color = new Vector3(m.Color.X, m.Color.Y, m.Color.Z);
         int matcap = TextureSlot(m.MatcapTexture);
         bool edge = m.OutlineWidth > 0;
@@ -37,7 +35,7 @@ internal sealed class VrmMaterialBuilder(VrmModel vrm)
         {
             Name = m.Name,
             // Opaque and cut-out materials ignore the color's alpha as well.
-            Diffuse = new Vector4(color, m.AlphaMode == VrmAlphaMode.Blend ? m.Color.W : 1),
+            Diffuse = new Vector4(color, m.AlphaMode == GltfAlphaMode.Blend ? m.Color.W : 1),
             Ambient = color * Ambient,
             Specular = Vector3.Zero,
             Specularity = 5,
@@ -53,8 +51,8 @@ internal sealed class VrmMaterialBuilder(VrmModel vrm)
             IndexCount = indexCount,
             AlphaCutoff = m.AlphaMode switch
             {
-                VrmAlphaMode.Opaque => 0,
-                VrmAlphaMode.Mask => Math.Clamp(m.AlphaCutoff, 0.004f, 1),
+                GltfAlphaMode.Opaque => 0,
+                GltfAlphaMode.Mask => Math.Clamp(m.AlphaCutoff, 0.004f, 1),
                 _ => null,
             },
         };
@@ -64,14 +62,14 @@ internal sealed class VrmMaterialBuilder(VrmModel vrm)
     private int TextureSlot(int texture)
     {
         if (texture < 0) return -1;
-        int source = _gltf.Root.Items("textures")[texture].Int("source");
+        int source = gltf.Root.Items("textures")[texture].Int("source");
         if (source < 0) return -1;
         if (_imageSlots.TryGetValue(source, out int slot)) return slot;
-        var image = _gltf.Root.Items("images")[source];
+        var image = gltf.Root.Items("images")[source];
         int view = image.Int("bufferView");
-        if (view < 0) return _imageSlots[source] = -1; // external images are not part of VRM
+        if (view < 0) return _imageSlots[source] = -1; // external images are not supported
         var ext = image.Str("mimeType") switch { "image/png" => "png", "image/jpeg" => "jpg", "image/webp" => "webp", _ => "bin" };
-        return _imageSlots[source] = Add($"{source:00}_{SafeName(image.Str("name"))}.{ext}", _gltf.ViewBytes(view));
+        return _imageSlots[source] = Add($"{source:00}_{SafeName(image.Str("name"))}.{ext}", gltf.ViewBytes(view));
     }
 
     private int Add(string path, byte[] data)
@@ -88,7 +86,7 @@ internal sealed class VrmMaterialBuilder(VrmModel vrm)
         return safe.Length > 60 ? safe.ToString(0, 60) : safe.ToString();
     }
 
-    private int ToonSlot(VrmMaterial m, Vector3 color)
+    private int ToonSlot(GltfMaterial m, Vector3 color)
     {
         if (m.ShadeColor is not { } shade) return -1;
         // The toon image multiplies the lit color, so it holds shade / lit.

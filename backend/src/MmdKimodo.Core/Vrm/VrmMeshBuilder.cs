@@ -42,15 +42,8 @@ internal sealed class VrmMeshBuilder(
             AddMesh(i, node, meshes[node.Mesh]);
         }
         if (_vertices.Count == 0) throw new InvalidDataException("The model has no mesh.");
-        var materials = _faces.Where(f => f.Value.Count > 0).Select(f => new MaterialFaces(f.Key, f.Value)).OrderBy(DrawOrder).ToArray();
+        var materials = _faces.Where(f => f.Value.Count > 0).Select(f => new MaterialFaces(f.Key, f.Value)).OrderBy(m => vrm.Materials[m.Material].DrawOrder).ThenBy(m => m.Material).ToArray();
         return new Result(_vertices.ToArray(), materials, new VrmMorphBuilder(vrm, _targets).Build());
-    }
-
-    /// <summary>MMD draws in material order: solid ones first, then blended ones by their render queue.</summary>
-    private (int, int, int) DrawOrder(MaterialFaces m)
-    {
-        var src = vrm.Materials[m.Material];
-        return ((int)src.AlphaMode, src.AlphaMode == VrmAlphaMode.Blend ? src.RenderQueue : 0, m.Material);
     }
 
     private void AddMesh(int nodeIndex, GltfNode node, JsonElement mesh)
@@ -94,7 +87,7 @@ internal sealed class VrmMeshBuilder(
             yield return (gltf.ReadInts(ja, 4), gltf.ReadFloats(wa, 4));
     }
 
-    private void AddVertices(int nodeIndex, GltfNode node, JsonElement primitive, Vector4 uvTransform)
+    private void AddVertices(int nodeIndex, GltfNode node, JsonElement primitive, Matrix3x2 uvTransform)
     {
         var attributes = primitive.Prop("attributes");
         var positions = _gltf.ReadFloats(attributes.Int("POSITION"), 3);
@@ -115,7 +108,7 @@ internal sealed class VrmMeshBuilder(
             {
                 Position = position,
                 Normal = normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY,
-                Uv = new Vector2(uvs[i * 2] * uvTransform.Z + uvTransform.X, uvs[i * 2 + 1] * uvTransform.W + uvTransform.Y),
+                Uv = Vector2.Transform(new Vector2(uvs[i * 2], uvs[i * 2 + 1]), uvTransform),
                 EdgeScale = 1,
             };
             weights.Clear();

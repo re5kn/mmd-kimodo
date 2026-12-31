@@ -5,12 +5,6 @@ using MmdKimodo.Core.Pmx;
 
 namespace MmdKimodo.Core.Vrm;
 
-/// <summary>File that a converted model refers to by <see cref="Path"/> (embedded images, generated toons).</summary>
-public sealed record ConvertedTexture(string Path, byte[] Data);
-
-/// <param name="Textures">Same order as <see cref="PmxModel.Textures"/>.</param>
-public sealed record ConvertedModel(PmxModel Model, ConvertedTexture[] Textures);
-
 /// <summary>
 /// Turns a VRM into the PMX equivalent, so the viewer, VMD playback and
 /// Kimodo treat it like any MMD model: PMX space and size, MMD bone names
@@ -18,8 +12,8 @@ public sealed record ConvertedModel(PmxModel Model, ConvertedTexture[] Textures)
 /// </summary>
 public sealed class VrmConverter
 {
-    /// <summary>PMX units per meter (1 unit = 8 cm).</summary>
-    public const float UnitsPerMeter = 12.5f;
+    /// <inheritdoc cref="ConvertedModel.UnitsPerMeter"/>
+    public const float UnitsPerMeter = ConvertedModel.UnitsPerMeter;
 
     /// <summary>How far MMD's rest pose lowers the arms from horizontal (radians). VMD arm rotations assume it.</summary>
     public const float ArmAngle = 35 * MathF.PI / 180;
@@ -53,7 +47,7 @@ public sealed class VrmConverter
         {
             return new VrmConverter(vrm).Convert();
         }
-        catch (Exception e) when (VrmReader.IsMalformed(e))
+        catch (Exception e) when (GlbDocument.IsMalformed(e))
         {
             throw new InvalidDataException($"Broken VRM file: {e.Message}", e);
         }
@@ -62,7 +56,7 @@ public sealed class VrmConverter
     private ConvertedModel Convert()
     {
         var mesh = new VrmMeshBuilder(_vrm, _world, _boneOfNode, _skeleton, ToPmx, DirectionToPmx).Build();
-        var materials = new VrmMaterialBuilder(_vrm);
+        var materials = new GltfMaterialBuilder(_gltf, _vrm.Materials);
         var pmxMaterials = mesh.Materials.Select(m => materials.Build(m.Material, m.Indices.Count)).ToArray();
         var (bodies, joints) = new VrmPhysicsBuilder(_vrm, _world, _boneOfNode, _skeleton.PositionOf, ToPmx).Build();
         return new ConvertedModel(new PmxModel
