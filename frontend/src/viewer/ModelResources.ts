@@ -6,7 +6,7 @@ import { decodeFloat32, decodeUint16, decodeUint32 } from '../mmd/decode';
 import { uvDensity } from './detailMaps';
 import { createPresetMaterial, type DisplayPreset, type PresetMaterialSource, type PresetShared } from './displayPresets';
 import { SUB_UV_ATTRIBUTE, SphereMode } from './mmdShading';
-import { sharedToonIndexFromPath } from './sharedToons';
+import { missingTexturePaths, sharedToonIndexFromPath } from './sharedToons';
 import { classifySurfaces } from './surfaceKind';
 
 /** What a model needs from the viewer that shows it. */
@@ -23,7 +23,7 @@ export class ModelResources {
   /** The geometry's position array (rewritten by vertex morphs). */
   readonly positions: Float32Array;
   readonly materialSources: PresetMaterialSource[];
-  readonly missingTextures: string[] = [];
+  readonly missingTextures: string[];
   private readonly textures: THREE.Texture[];
   /** Materials built so far for each display preset (built on first use). */
   private readonly presetMaterials = new Map<DisplayPreset, THREE.Material[]>();
@@ -54,14 +54,8 @@ export class ModelResources {
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(decodeFloat32(model.geometry.skinWeights), 4));
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
 
-    const textures = model.textures.map((t) => {
-      if (!t.url) {
-        // MMD's toon01..toon10 are expected to be missing; stand-ins are used.
-        if (sharedToonIndexFromPath(t.path) === null) this.missingTextures.push(t.path);
-        return null;
-      }
-      return this.loadTexture(t.url, t.path);
-    });
+    this.missingTextures = missingTexturePaths(model.textures);
+    const textures = model.textures.map((t) => (t.url ? this.loadTexture(t.url, t.path) : null));
     this.textures = textures.filter((t): t is THREE.Texture => !!t);
 
     // Toon images of the model itself are read with clamping (a separate

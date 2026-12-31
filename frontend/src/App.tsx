@@ -9,6 +9,7 @@ import { filesFromDrop, filesFromInput, isModelFile, isMotionFile } from './file
 import { clipAt, clipContains, clipEnd, emptyMotion, newClipId, timelineEnd, type MotionClip } from './mmd/clips';
 import { bindMotion, type BoundMotion } from './mmd/motion';
 import { spliceMotion } from './mmd/splice';
+import { createProp, duplicateProp, isPropFile, type Prop } from './props/props';
 import { DEFAULT_VIEWER_OPTIONS, type MmdViewer, type ViewerOptions } from './viewer/MmdViewer';
 
 const FPS = 30;
@@ -27,6 +28,7 @@ export default function App() {
   const viewerRef = useRef<MmdViewer | null>(null);
   const [model, setModel] = useState<ModelDto | null>(null);
   const [missingTextures, setMissingTextures] = useState<string[]>([]);
+  const [props, setProps] = useState<Prop[]>([]);
   const [clips, setClips] = useState<MotionClip[]>([]);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'normal' });
@@ -78,6 +80,7 @@ export default function App() {
     v.setMotion(playingBound);
   }, [playingBound, localFrame, model]);
   useEffect(() => viewerRef.current?.setOptions(options), [options]);
+  useEffect(() => viewerRef.current?.setProps(props), [props]);
 
   const run = async <T,>(label: string, fn: () => Promise<T>): Promise<T | undefined> => {
     setBusy(label);
@@ -92,15 +95,31 @@ export default function App() {
     }
   };
 
-  const loadModelFiles = async (files: UploadFile[]) => {
-    if (files.length === 0) return;
+  const upload = async (label: string, files: UploadFile[]): Promise<ModelDto | undefined> => {
+    if (files.length === 0) return undefined;
     if (!files.some(isModelFile)) {
       setError('PMX / VRM / GLB ファイル（または ZIP）が含まれていません');
-      return;
+      return undefined;
     }
-    const m = await run('モデルを読み込み中…', () => uploadModel(files));
-    if (m) setModel(m);
+    const inUse = [...(model ? [model.uploadId] : []), ...props.map((p) => p.model.uploadId)];
+    return run(label, () => uploadModel(files, inUse));
   };
+
+  const addProp = (m: ModelDto) => setProps((ps) => [...ps, createProp(m, ps)]);
+
+  const loadModelFiles = async (files: UploadFile[]) => {
+    const m = await upload('モデルを読み込み中…', files);
+    // A dropped GLB is a prop: it must not take the character's place.
+    if (m && isPropFile(m.pmxPath)) addProp(m);
+    else if (m) setModel(m);
+  };
+
+  const loadPropFiles = async (files: UploadFile[]) => {
+    const m = await upload('小物を読み込み中…', files);
+    if (m) addProp(m);
+  };
+
+  const changeProp = (id: string, patch: Partial<Prop>) => setProps((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
 
   const loadMotionFile = async (file: File | null) => {
     if (!file) return;
@@ -252,6 +271,15 @@ export default function App() {
             const m = await run('モデルを読み込み中…', () => loadModelFromUpload(model.uploadId, path));
             if (m) setModel(m);
           }}
+          props={props}
+          onPropFiles={(list) => loadPropFiles(filesFromInput(list))}
+          onSelectPropFile={async (prop, path) => {
+            const m = await run('小物を読み込み中…', () => loadModelFromUpload(prop.model.uploadId, path));
+            if (m) changeProp(prop.id, { model: m });
+          }}
+          onChangeProp={changeProp}
+          onDuplicateProp={(id) => setProps((ps) => ps.flatMap((p) => (p.id === id ? [p, duplicateProp(p, ps)] : [p])))}
+          onDeleteProp={(id) => setProps((ps) => ps.filter((p) => p.id !== id))}
           onDeleteClip={deleteSelectedClip}
           onEditClip={startEdit}
           onCreateMotion={startCreate}
@@ -260,7 +288,7 @@ export default function App() {
         />
       )}
       <main className="main">
-        <Viewport onReady={onReady} onDropFiles={onDropFiles} empty={!model} />
+        <Viewport onReady={onReady} onDropFiles={onDropFiles} empty={!model && props.length === 0} />
         <Timeline
           model={model}
           clips={clips}

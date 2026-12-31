@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { ModelDto } from '../api/types';
 import { clipEnd, clipLength, type MotionClip } from '../mmd/clips';
+import { isPropFile, type Prop } from '../props/props';
 import type { BoundMotion } from '../mmd/motion';
 import type { ViewerOptions } from '../viewer/MmdViewer';
 import { DISPLAY_PRESETS } from '../viewer/displayPresets';
@@ -8,6 +9,7 @@ import { EffectsSection } from './EffectsSection';
 import { LightingSection } from './LightingSection';
 import { MaterialSection } from './MaterialSection';
 import { MorphSection } from './MorphSection';
+import { PropsSection } from './PropsSection';
 import { PhysicsSection } from './PhysicsSection';
 import { SkinLightSection } from './SkinLightSection';
 
@@ -27,6 +29,12 @@ interface Props {
   onModelFolder: (files: FileList | null) => void;
   onMotionFile: (file: File | null) => void;
   onSelectPmx: (path: string) => void;
+  props: readonly Prop[];
+  onPropFiles: (list: FileList | null) => void;
+  onSelectPropFile: (prop: Prop, path: string) => void;
+  onChangeProp: (id: string, patch: Partial<Prop>) => void;
+  onDuplicateProp: (id: string) => void;
+  onDeleteProp: (id: string) => void;
   onDeleteClip: () => void;
   onEditClip: () => void;
   onCreateMotion: () => void;
@@ -39,6 +47,7 @@ export function Sidebar(p: Props) {
   const folderInput = useRef<HTMLInputElement>(null);
   const motionInput = useRef<HTMLInputElement>(null);
   const m = p.model;
+  const characterFiles = m?.pmxCandidates.filter((c) => !isPropFile(c)) ?? [];
 
   return (
     <aside className="sidebar">
@@ -47,7 +56,7 @@ export function Sidebar(p: Props) {
       <section>
         <h2>モデル</h2>
         <button className="primary" onClick={() => modelInput.current?.click()} disabled={!!p.busy}>
-          モデル読込（PMX / VRM / GLB / ZIP）
+          モデル読込（PMX / VRM / ZIP）
         </button>
         <button onClick={() => folderInput.current?.click()} disabled={!!p.busy}>
           フォルダから読込
@@ -55,7 +64,7 @@ export function Sidebar(p: Props) {
         <input
           ref={modelInput}
           type="file"
-          accept=".pmx,.vrm,.glb,.zip,.png,.jpg,.jpeg,.bmp,.tga,.gif,.spa,.sph,.dds"
+          accept=".pmx,.vrm,.zip,.png,.jpg,.jpeg,.bmp,.tga,.gif,.spa,.sph,.dds"
           multiple
           hidden
           onChange={(e) => {
@@ -74,11 +83,11 @@ export function Sidebar(p: Props) {
             e.target.value = '';
           }}
         />
-        {m && m.pmxCandidates.length > 1 && (
+        {m && characterFiles.length > 1 && (
           <label className="field">
             モデルを選択
             <select value={m.pmxPath} onChange={(e) => p.onSelectPmx(e.target.value)} disabled={!!p.busy}>
-              {m.pmxCandidates.map((c) => (
+              {characterFiles.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
@@ -105,6 +114,16 @@ export function Sidebar(p: Props) {
           </dl>
         )}
       </section>
+
+      <PropsSection
+        props={p.props}
+        busy={!!p.busy}
+        onAddFiles={p.onPropFiles}
+        onSelectFile={p.onSelectPropFile}
+        onChange={p.onChangeProp}
+        onDuplicate={p.onDuplicateProp}
+        onDelete={p.onDeleteProp}
+      />
 
       <section>
         <h2>モーション</h2>
