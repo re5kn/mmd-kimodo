@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
-import { TGALoader } from 'three/addons/loaders/TGALoader.js';
-import { DDSLoader } from 'three/addons/loaders/DDSLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { MaterialFlags, type ModelDto } from '../api/types';
-import { decodeFloat32, decodeUint16, decodeUint32 } from '../mmd/decode';
+import type { ModelDto } from '../api/types';
 import { MorphApplier } from '../mmd/morph';
 import { MaterialMorphEvaluator, type MaterialMorphState } from '../mmd/materialMorph';
 import { PoseSolver } from '../mmd/pose';
@@ -13,21 +10,20 @@ import { sampleBoneTrack, sampleIkEnabled, sampleMorphTrack, type BoundMotion } 
 import { createPhysicsEngine, type PhysicsEngine, type PhysicsEngineKind, type PhysicsQuality } from '../physics';
 import { PhysicsRig } from '../physics/rig';
 import { StillnessDetector } from '../physics/stillness';
+import { ModelResources, type ModelResourceContext } from './ModelResources';
 import { RigidBodyHelper } from './RigidBodyHelper';
 import { applyMaterialMorphState } from './materialMorphApply';
 import { combineMaterialStates, materialEditStore } from './materialEdits';
 import { physicsStatusStore } from './physicsStatus';
 import { morphControlStore } from './morphControl';
 import {
-  createPresetMaterial,
   presetLighting,
   type DisplayPreset,
-  type PresetMaterialSource,
+  type PresetShared,
 } from './displayPresets';
-import { createClothDetailMap, createHairDetailMap, uvDensity } from './detailMaps';
-import { classifySurfaces } from './surfaceKind';
-import { createSharedToonTextures, sharedToonIndexFromPath } from './sharedToons';
-import { SUB_UV_ATTRIBUTE, SphereMode, createMmdLightUniform } from './mmdShading';
+import { createClothDetailMap, createHairDetailMap } from './detailMaps';
+import { createSharedToonTextures } from './sharedToons';
+import { createMmdLightUniform } from './mmdShading';
 import { DEFAULT_LIGHTING, resolveLighting, type LightingSettings } from './lighting';
 import { DEFAULT_EFFECTS, PostEffects, effectsActive, resolveToneMapping, type EffectSettings } from './postEffects';
 import { cutOutlines } from './outlineCutout';
@@ -108,10 +104,12 @@ export class MmdViewer {
 
   private model: ModelDto | null = null;
   private mesh: THREE.SkinnedMesh | null = null;
-  private materialSources: PresetMaterialSource[] = [];
-  /** Materials built so far for each display preset (built on first use). */
-  private presetMaterials = new Map<DisplayPreset, THREE.Material[]>();
-  private textures: THREE.Texture[] = [];
+  private resources: ModelResources | null = null;
+  private readonly resourceContext: ModelResourceContext = {
+    sharedToon: (index) => this.sharedToons[index] ?? null,
+    presetShared: (preset) => this.presetShared(preset),
+    onTextureLoaded: () => (this.needsRender = true),
+  };
   private bones: THREE.Bone[] = [];
   private skeletonHelper: THREE.SkeletonHelper | null = null;
   private solver: PoseSolver | null = null;
@@ -183,7 +181,7 @@ export class MmdViewer {
 
     this.sharedToons = createSharedToonTextures();
     this.scene.onBeforeRender = () => {
-      if (Array.isArray(this.mesh?.material)) cutOutlines(this.mesh.material, this.materialSources);
+      if (Array.isArray(this.mesh?.material)) cutOutlines(this.mesh.material, this.resources!.materialSources);
     };
 
     this.applyPresetLighting();
@@ -276,99 +274,9 @@ export class MmdViewer {
     this.clearModel();
     this.model = model;
 
-    const geometry = new THREE.BufferGeometry();
-    const positions = decodeFloat32(model.geometry.positions);
-    const normals = decodeFloat32(model.geometry.normals);
-    for (let i = 2; i < positions.length; i += 3) {
-      positions[i] = -positions[i];
-      normals[i] = -normals[i];
-    }
-    const indices = decodeUint32(model.geometry.indices);
-    for (let i = 0; i + 2 < indices.length; i += 3) {
-      const t = indices[i + 1];
-      indices[i + 1] = indices[i + 2];
-      indices[i + 2] = t;
-    }
-    const posAttr = new THREE.BufferAttribute(positions, 3);
-    posAttr.setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('position', posAttr);
-    geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(decodeFloat32(model.geometry.uvs), 2));
-    const hasSubUv = !!model.geometry.uv1;
-    if (model.geometry.uv1) geometry.setAttribute(SUB_UV_ATTRIBUTE, new THREE.BufferAttribute(decodeFloat32(model.geometry.uv1), 2));
-    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(decodeUint16(model.geometry.skinIndices), 4));
-    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(decodeFloat32(model.geometry.skinWeights), 4));
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-
-    const missingTextures: string[] = [];
-    const textures = model.textures.map((t) => {
-      if (!t.url) {
-        // MMD's toon01..toon10 are expected to be missing; stand-ins are used.
-        if (sharedToonIndexFromPath(t.path) === null) missingTextures.push(t.path);
-        return null;
-      }
-      return this.loadTexture(t.url, t.path);
-    });
-    this.textures = textures.filter((t): t is THREE.Texture => !!t);
-
-    // Toon images of the model itself are read with clamping (a separate
-    // texture object, since the same file may also be used as a color map).
-    const toonTextures = new Map<number, THREE.Texture>();
-    const toonFor = (shared: boolean, index: number): THREE.Texture | null => {
-      if (shared) return this.sharedToons[index] ?? null;
-      const entry = index >= 0 ? model.textures[index] : undefined;
-      if (!entry) return null;
-      if (!entry.url) {
-        // A missing "toon03.bmp" means MMD's own file: use its stand-in.
-        const sharedIndex = sharedToonIndexFromPath(entry.path);
-        return sharedIndex === null ? null : this.sharedToons[sharedIndex];
-      }
-      let tex = toonTextures.get(index);
-      if (!tex) {
-        tex = this.loadTexture(entry.url, entry.path, THREE.ClampToEdgeWrapping);
-        toonTextures.set(index, tex);
-        this.textures.push(tex);
-      }
-      return tex;
-    };
-
-    const sphereFor = (index: number, mode: number) => {
-      const map = index >= 0 ? textures[index] : null;
-      if (!map || mode === SphereMode.None || mode > SphereMode.Matcap) return null;
-      // Sub-texture spheres need additional UV1; without it MMD shows nothing either.
-      if (mode === SphereMode.SubTexture && !hasSubUv) return null;
-      return { map, mode };
-    };
-
-    const uvs = geometry.getAttribute('uv').array;
-    const texturePath = (index: number) => (index >= 0 ? model.textures[index]?.path : undefined);
-    const kinds = classifySurfaces(
-      model.materials.map((m) => ({ name: m.name, texturePaths: [texturePath(m.textureIndex), texturePath(m.sphereTextureIndex)] })),
-    );
-    this.materialSources = model.materials.map((m, i) => {
-      geometry.addGroup(m.indexStart, m.indexCount, i);
-      return {
-        kind: kinds[i],
-        uvDensity: uvDensity(positions, uvs, indices, m.indexStart, m.indexCount),
-        name: m.name,
-        diffuse: [m.diffuse[0], m.diffuse[1], m.diffuse[2], m.diffuse[3]],
-        ambient: [m.ambient[0], m.ambient[1], m.ambient[2]],
-        specularity: m.specularity,
-        specular: [m.specular[0], m.specular[1], m.specular[2]],
-        doubleSided: (m.flags & MaterialFlags.DoubleSided) !== 0,
-        map: m.textureIndex >= 0 ? textures[m.textureIndex] ?? null : null,
-        toon: toonFor(m.sharedToon, m.toonIndex),
-        sphere: sphereFor(m.sphereTextureIndex, m.sphereMode),
-        alphaCutoff: m.alphaCutoff,
-        outline: {
-          thickness: m.edgeSize / 300,
-          color: [m.edgeColor[0], m.edgeColor[1], m.edgeColor[2]],
-          alpha: m.edgeColor[3],
-          visible: (m.flags & MaterialFlags.Edge) !== 0 && m.edgeSize > 0 && m.diffuse[3] > 0,
-          enabled: (m.flags & MaterialFlags.Edge) !== 0,
-        },
-      };
-    });
+    const resources = new ModelResources(model, this.resourceContext);
+    this.resources = resources;
+    const { geometry, positions, missingTextures } = resources;
     // Skin light settings are kept per model (Issue #29).
     skinLightStore.load(model.name || model.pmxPath);
     const materials = this.materialsFor(this.options.displayPreset);
@@ -594,7 +502,7 @@ export class MmdViewer {
     const mats = this.materialsFor(preset);
     for (const [i, state] of states) {
       const mat = mats[i];
-      const src = this.materialSources[i];
+      const src = this.resources?.materialSources[i];
       if (mat && src) applyMaterialMorphState(preset, mat, src, state);
     }
     for (const i of states.keys()) this.changedMaterials.add(i);
@@ -603,17 +511,15 @@ export class MmdViewer {
 
   /** The model's materials for a display preset, built once and reused. */
   private materialsFor(preset: DisplayPreset): THREE.Material[] {
-    let mats = this.presetMaterials.get(preset);
-    if (!mats) {
-      if (preset === 'real' && !this.detailMaps) {
-        this.detailMaps = { cloth: createClothDetailMap(), hair: createHairDetailMap() };
-      }
-      const shared = { detailMaps: this.detailMaps ?? undefined, mmdLightColor: this.mmdLightColor, skinLight: this.skinLight };
-      mats = this.materialSources.map((src) => createPresetMaterial(preset, src, shared));
-      this.presetMaterials.set(preset, mats);
-      this.applySkinLightSwitches(mats);
+    return this.resources?.materialsFor(preset, (mats) => this.applySkinLightSwitches(mats)) ?? [];
+  }
+
+  /** What every model shown by this viewer shares. */
+  private presetShared(preset: DisplayPreset): PresetShared {
+    if (preset === 'real' && !this.detailMaps) {
+      this.detailMaps = { cloth: createClothDetailMap(), hair: createHairDetailMap() };
     }
-    return mats;
+    return { detailMaps: this.detailMaps ?? undefined, mmdLightColor: this.mmdLightColor, skinLight: this.skinLight };
   }
 
   /** Turns the skin light on for the materials that count as skin (Issue #29). */
@@ -621,13 +527,13 @@ export class MmdViewer {
     const s = skinLightStore.get();
     mats.forEach((mat, i) => {
       const on = skinLightSwitch(mat);
-      if (on) on.value = s.enabled && isSkinMaterial(i, this.materialSources[i]?.kind, s) ? 1 : 0;
+      if (on) on.value = s.enabled && isSkinMaterial(i, this.resources?.materialSources[i]?.kind, s) ? 1 : 0;
     });
   }
 
   /** Skin light settings changed: new color and switches on every built preset. */
   private applySkinLight(): void {
-    for (const mats of this.presetMaterials.values()) this.applySkinLightSwitches(mats);
+    for (const mats of this.resources?.builtMaterials() ?? []) this.applySkinLightSwitches(mats);
     this.applyPresetLighting();
   }
 
@@ -663,38 +569,13 @@ export class MmdViewer {
     this.needsRender = true;
   }
 
-  private loadTexture(url: string, path: string, wrap: THREE.Wrapping = THREE.RepeatWrapping): THREE.Texture {
-    const ext = path.toLowerCase().split('.').pop() ?? '';
-    const setup = (t: THREE.Texture) => {
-      t.flipY = false; // PMX UVs use a top-left origin
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = t.wrapT = wrap;
-    };
-    const onLoad = (t: THREE.Texture) => {
-      setup(t);
-      t.needsUpdate = true;
-      this.needsRender = true;
-    };
-    const onError = () => console.warn(`texture failed: ${path}`);
-    let tex: THREE.Texture;
-    if (ext === 'tga') tex = new TGALoader().load(url, onLoad, undefined, onError);
-    else if (ext === 'dds') tex = new DDSLoader().load(url, onLoad, undefined, onError);
-    else tex = new THREE.TextureLoader().load(url, onLoad, undefined, onError);
-    setup(tex);
-    return tex;
-  }
-
   private clearModel(): void {
     if (this.mesh) {
       this.scene.remove(this.mesh);
-      this.mesh.geometry.dispose();
       this.mesh.skeleton.dispose();
     }
-    for (const mats of this.presetMaterials.values()) for (const m of mats) m.dispose();
-    this.presetMaterials.clear();
-    this.materialSources = [];
-    for (const t of this.textures) t.dispose();
-    this.textures = [];
+    this.resources?.dispose();
+    this.resources = null;
     if (this.skeletonHelper) {
       this.scene.remove(this.skeletonHelper);
       this.skeletonHelper.dispose();
