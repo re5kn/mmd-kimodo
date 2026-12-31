@@ -32,10 +32,11 @@ public sealed class UploadStore
         /// <summary>lower-case normalized relative path -> actual relative path ('/' separated).</summary>
         public ConcurrentDictionary<string, string> Files { get; } = new();
 
-        /// <summary>Model files (PMX, VRM), nearest to the top folder first.</summary>
+        /// <summary>Model files, characters (PMX, VRM) before props (GLB), then nearest to the top folder first.</summary>
         public string[] ModelCandidates => Files.Values
             .Where(ModelLoader.IsModelFile)
-            .OrderBy(p => p.Count(c => c == '/'))
+            .OrderByDescending(ModelLoader.IsCharacterFile)
+            .ThenBy(p => p.Count(c => c == '/'))
             .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }

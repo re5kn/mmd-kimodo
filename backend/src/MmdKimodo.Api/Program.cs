@@ -37,7 +37,7 @@ var api = app.MapGroup("/api");
 
 api.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-// Upload a model: one or more files (PMX + textures, VRM, or a .zip of the model folder).
+// Upload a model: one or more files (PMX + textures, VRM, GLB, or a .zip of the model folder).
 // Optional form field "paths" (one per file, same order) carries folder-relative paths.
 api.MapPost("/models", async (HttpRequest request, UploadStore store, CancellationToken ct) =>
 {
@@ -132,6 +132,8 @@ api.MapPost("/kimodo/generate", async (GenerateRequest req, UploadStore store, K
     var modelPath = upload is null ? null : store.GetFilePath(upload, req.PmxPath);
     if (modelPath is null || !ModelLoader.IsModelFile(modelPath))
         return Results.NotFound(new { error = "モデルが見つかりません。読み込み直してください" });
+    if (!ModelLoader.IsCharacterFile(modelPath))
+        return Results.BadRequest(new { error = "GLB は小物として扱うため、モーションを生成できません" });
 
     try
     {
@@ -167,7 +169,7 @@ static IResult LoadModel(UploadStore store, UploadStore.Upload upload, string? r
     var candidates = upload.ModelCandidates;
     if (candidates.Length == 0)
     {
-        return Results.BadRequest(new { error = "PMX または VRM ファイルが含まれていません", uploadId = upload.Id });
+        return Results.BadRequest(new { error = "PMX / VRM / GLB ファイルが含まれていません", uploadId = upload.Id });
     }
     var path = requestedPmx is null
         ? candidates[0]
