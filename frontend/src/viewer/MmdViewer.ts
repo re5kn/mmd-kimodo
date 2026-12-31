@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { ModelDto } from '../api/types';
+import type { Prop } from '../props/props';
 import { MorphApplier } from '../mmd/morph';
 import { MaterialMorphEvaluator, type MaterialMorphState } from '../mmd/materialMorph';
 import { PoseSolver } from '../mmd/pose';
@@ -11,6 +12,7 @@ import { createPhysicsEngine, type PhysicsEngine, type PhysicsEngineKind, type P
 import { PhysicsRig } from '../physics/rig';
 import { StillnessDetector } from '../physics/stillness';
 import { ModelResources, type ModelResourceContext } from './ModelResources';
+import { PropLayer } from './PropLayer';
 import { RigidBodyHelper } from './RigidBodyHelper';
 import { applyMaterialMorphState } from './materialMorphApply';
 import { combineMaterialStates, materialEditStore } from './materialEdits';
@@ -110,6 +112,7 @@ export class MmdViewer {
     presetShared: (preset) => this.presetShared(preset),
     onTextureLoaded: () => (this.needsRender = true),
   };
+  private readonly props = new PropLayer(this.resourceContext, DEFAULT_VIEWER_OPTIONS.displayPreset);
   private bones: THREE.Bone[] = [];
   private skeletonHelper: THREE.SkeletonHelper | null = null;
   private solver: PoseSolver | null = null;
@@ -182,7 +185,9 @@ export class MmdViewer {
     this.sharedToons = createSharedToonTextures();
     this.scene.onBeforeRender = () => {
       if (Array.isArray(this.mesh?.material)) cutOutlines(this.mesh.material, this.resources!.materialSources);
+      this.props.cutOutlines();
     };
+    this.scene.add(this.props.group);
 
     this.applyPresetLighting();
 
@@ -205,6 +210,7 @@ export class MmdViewer {
     this.unsubscribeMaterialEdits();
     this.unsubscribeSkinLight();
     this.clearModel();
+    this.props.dispose();
     this.physicsRequest++;
     this.physics?.dispose();
     this.physics = null;
@@ -252,6 +258,7 @@ export class MmdViewer {
       this.applyPresetLighting();
       if (this.mesh) this.mesh.material = this.materialsFor(o.displayPreset);
       this.applyMaterialMorphs();
+      this.props.setPreset(o.displayPreset);
     }
     if (o.enablePhysics !== prev.enablePhysics || o.physicsEngine !== prev.physicsEngine) {
       void this.syncPhysicsEngine();
@@ -330,6 +337,12 @@ export class MmdViewer {
     this.applyFrame();
     this.resetCamera();
     return { missingTextures };
+  }
+
+  /** Shows these props next to the model (they stay when the model changes). */
+  setProps(props: readonly Prop[]): void {
+    this.props.sync(props);
+    this.needsRender = true;
   }
 
   setMotion(motion: BoundMotion | null): void {
@@ -613,12 +626,12 @@ export class MmdViewer {
     this.needsRender = true;
   }
 
-  /** Keeps the shadow camera around the posed model. */
+  /** Keeps the shadow camera around the posed model and the props. */
   private fitShadows(): void {
-    if (!this.mesh) return;
-    this.mesh.updateMatrixWorld();
+    this.mesh?.updateMatrixWorld();
     this.bones.forEach((b, i) => b.getWorldPosition(this.bonePoints[i]));
-    this.shadows.fit(shadowBounds(this.bonePoints, this.shadowSphere));
+    const points = [...this.bonePoints, ...this.props.corners()];
+    if (points.length > 0) this.shadows.fit(shadowBounds(points, this.shadowSphere));
   }
 
   private loop = () => {
