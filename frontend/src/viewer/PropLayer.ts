@@ -93,7 +93,7 @@ export class PropLayer {
   private create(prop: Prop): Item {
     let resources = this.resources.get(prop.model);
     if (!resources) {
-      resources = new ModelResources(prop.model, this.context);
+      resources = new ModelResources(prop.model, this.context, 'prop');
       resources.geometry.computeBoundingBox();
       this.resources.set(prop.model, resources);
     }

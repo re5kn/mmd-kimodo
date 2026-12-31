@@ -7,7 +7,7 @@ import { uvDensity } from './detailMaps';
 import { createPresetMaterial, type DisplayPreset, type PresetMaterialSource, type PresetShared } from './displayPresets';
 import { SUB_UV_ATTRIBUTE, SphereMode } from './mmdShading';
 import { missingTexturePaths, sharedToonIndexFromPath } from './sharedToons';
-import { classifySurfaces } from './surfaceKind';
+import { classifySurfaces, propSurface } from './surfaceKind';
 
 /** What a model needs from the viewer that shows it. */
 export interface ModelResourceContext {
@@ -28,7 +28,8 @@ export class ModelResources {
   /** Materials built so far for each display preset (built on first use). */
   private readonly presetMaterials = new Map<DisplayPreset, THREE.Material[]>();
 
-  constructor(model: ModelDto, private readonly context: ModelResourceContext) {
+  /** `kind`: props are things, so names like 頭 (of a hammer) do not mean body parts. */
+  constructor(model: ModelDto, private readonly context: ModelResourceContext, kind: 'character' | 'prop' = 'character') {
     const geometry = this.geometry;
     const positions = decodeFloat32(model.geometry.positions);
     const normals = decodeFloat32(model.geometry.normals);
@@ -95,8 +96,9 @@ export class ModelResources {
     this.materialSources = model.materials.map((m, i) => {
       geometry.addGroup(m.indexStart, m.indexCount, i);
       return {
-        kind: kinds[i],
-        uvDensity: uvDensity(positions, uvs, indices, m.indexStart, m.indexCount),
+        kind: kind === 'prop' ? propSurface(kinds[i]) : kinds[i],
+        // 0 leaves out the weave of cloth, which would cover wood and plastic too.
+        uvDensity: kind === 'prop' ? 0 : uvDensity(positions, uvs, indices, m.indexStart, m.indexCount),
         name: m.name,
         diffuse: [m.diffuse[0], m.diffuse[1], m.diffuse[2], m.diffuse[3]],
         ambient: [m.ambient[0], m.ambient[1], m.ambient[2]],
