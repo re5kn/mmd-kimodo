@@ -62,4 +62,19 @@ describe('applyMaterialMorphState', () => {
     expect(clay.color.getHex()).toBe(gray);
     expect(clay.opacity).toBe(1);
   });
+
+  test.each(['mmd', 'real'] as const)('%s preset: a cut-out material starts blending when faded', (preset) => {
+    const src: PresetMaterialSource = { ...source(), diffuse: [0.8, 0.6, 0.4, 1], alphaCutoff: 0.5 };
+    const mat = createPresetMaterial(preset, src, {});
+    expect(mat.transparent).toBe(false);
+    const s = baseMaterialState(pmx);
+    s.diffuse = [0.8, 0.6, 0.4, 0.5];
+    const version = mat.version;
+    applyMaterialMorphState(preset, mat, src, s);
+    expect(mat).toMatchObject({ transparent: true, opacity: 0.5, alphaTest: 0.25 });
+    expect(mat.version).toBeGreaterThan(version);
+    s.diffuse[3] = 1;
+    applyMaterialMorphState(preset, mat, src, s);
+    expect(mat).toMatchObject({ transparent: false, opacity: 1, alphaTest: 0.5 });
+  });
 });

@@ -37,6 +37,8 @@ export interface PresetMaterialSource {
   /** Blinn-Phong exponent ("反射強度"). */
   specularity: number;
   doubleSided: boolean;
+  /** Models converted from VRM: 0 = opaque (texture alpha ignored), above 0 = cut out below it. Default: alpha blending, as in MMD. */
+  alphaCutoff?: number | null;
   map: THREE.Texture | null;
   /** Specular color (sRGB, PMX). Default: black. */
   specular?: [number, number, number];
@@ -82,6 +84,15 @@ export function specularityToRoughness(specularity: number): number {
 
 const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
+/**
+ * How a material uses alpha at an opacity. Opaque and cut-out materials are
+ * drawn solid; made see-through by hand or by a morph, they blend as well.
+ */
+export function alphaSettings(src: Pick<PresetMaterialSource, 'alphaCutoff'>, opacity: number): { transparent: boolean; alphaTest: number } {
+  if (src.alphaCutoff == null) return { transparent: true, alphaTest: 0.001 };
+  return { transparent: opacity < 1, alphaTest: src.alphaCutoff * opacity };
+}
+
 /** Settings every preset shares: MMD draws all materials in order with alpha blending. */
 function common(src: PresetMaterialSource) {
   return {
@@ -90,8 +101,7 @@ function common(src: PresetMaterialSource) {
     // Fully transparent materials (shown later by a material morph) are
     // skipped, so they cast no shadow either.
     visible: src.diffuse[3] > 0,
-    transparent: true,
-    alphaTest: 0.001,
+    ...alphaSettings(src, src.diffuse[3]),
     depthWrite: true,
     side: src.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
   };

@@ -57,7 +57,7 @@ public static class DtoMapper
         {
             var dto = new MaterialDto(mt.Name, mt.NameEn, A(mt.Diffuse), A(mt.Specular), mt.Specularity, A(mt.Ambient),
                 (int)mt.Flags, A(mt.EdgeColor), mt.EdgeSize, mt.TextureIndex, mt.SphereTextureIndex, mt.SphereMode,
-                mt.SharedToon, mt.ToonIndex, start, mt.IndexCount);
+                mt.SharedToon, mt.ToonIndex, start, mt.IndexCount, mt.AlphaCutoff);
             start += mt.IndexCount;
             return dto;
         }).ToArray();

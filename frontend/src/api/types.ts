@@ -51,6 +51,8 @@ export interface MaterialDto {
   toonIndex: number;
   indexStart: number;
   indexCount: number;
+  /** Converted models only. Missing / null: alpha blending (MMD), 0: opaque, above 0: cut out below it. */
+  alphaCutoff?: number | null;
 }
 
 export interface TextureDto {

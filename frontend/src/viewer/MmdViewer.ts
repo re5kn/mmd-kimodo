@@ -355,6 +355,7 @@ export class MmdViewer {
         map: m.textureIndex >= 0 ? textures[m.textureIndex] ?? null : null,
         toon: toonFor(m.sharedToon, m.toonIndex),
         sphere: sphereFor(m.sphereTextureIndex, m.sphereMode),
+        alphaCutoff: m.alphaCutoff,
         outline: {
           thickness: m.edgeSize / 300,
           color: [m.edgeColor[0], m.edgeColor[1], m.edgeColor[2]],

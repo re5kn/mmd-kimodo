@@ -78,6 +78,11 @@ public sealed class PmxMaterial
     public string Memo { get; init; } = "";
     /// <summary>Number of indices (3 per triangle) drawn by this material.</summary>
     public int IndexCount { get; init; }
+    /// <summary>
+    /// Not part of PMX, set for models converted from other formats. Null: blended by alpha, as
+    /// MMD draws everything. 0: opaque, the texture's alpha is ignored. Above 0: cut out below it.
+    /// </summary>
+    public float? AlphaCutoff { get; init; }
 }
 
 [Flags]

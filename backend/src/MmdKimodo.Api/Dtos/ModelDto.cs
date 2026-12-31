@@ -55,7 +55,9 @@ public sealed record MaterialDto(
     bool SharedToon,
     int ToonIndex,
     int IndexStart,
-    int IndexCount);
+    int IndexCount,
+    /// <summary>Converted models only. Null: alpha blending, 0: opaque, above 0: cut out below it.</summary>
+    float? AlphaCutoff = null);
 
 /// <summary>Texture referenced by the PMX; <c>Url</c> is null when the file was not uploaded.</summary>
 public sealed record TextureDto(string Path, string? Url);

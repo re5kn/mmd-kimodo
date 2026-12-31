@@ -1,10 +1,20 @@
 import * as THREE from 'three';
 import type { MaterialMorphState } from '../mmd/materialMorph';
-import { outlineParameters, type DisplayPreset, type PresetMaterialSource } from './displayPresets';
+import { alphaSettings, outlineParameters, type DisplayPreset, type PresetMaterialSource } from './displayPresets';
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
 /** PMX colors are sRGB; material colors are linear. */
 const linear = (v: number) => new THREE.Color().setRGB(v, v, v, THREE.SRGBColorSpace).r;
+
+function setOpacity(mat: THREE.Material, src: PresetMaterialSource, opacity: number): void {
+  mat.opacity = opacity;
+  mat.visible = opacity > 0;
+  const { transparent, alphaTest } = alphaSettings(src, opacity);
+  // Blending on / off is compiled into the shader.
+  if (mat.transparent !== transparent) mat.needsUpdate = true;
+  mat.transparent = transparent;
+  mat.alphaTest = alphaTest;
+}
 
 /**
  * Shows a material's material-morph state on a preset material.
@@ -34,8 +44,7 @@ export function applyMaterialMorphState(
 
   const u = mat.userData.mmdUniforms as Record<string, { value: THREE.Vector3 | THREE.Vector4 | number }> | undefined;
   if (preset === 'mmd' && u) {
-    mat.opacity = clamp01(s.diffuse[3]);
-    mat.visible = mat.opacity > 0;
+    setOpacity(mat, src, clamp01(s.diffuse[3]));
     (u.mmdDiffuse.value as THREE.Vector3).set(s.diffuse[0], s.diffuse[1], s.diffuse[2]);
     (u.mmdAmbient.value as THREE.Vector3).set(...s.ambient);
     (u.mmdSpecular.value as THREE.Vector3).set(...s.specular);
@@ -49,8 +58,7 @@ export function applyMaterialMorphState(
     return;
   }
 
-  mat.opacity = clamp01(s.diffuse[3] * s.textureMul[3] + s.textureAdd[3]);
-  mat.visible = mat.opacity > 0;
+  setOpacity(mat, src, clamp01(s.diffuse[3] * s.textureMul[3] + s.textureAdd[3]));
   const colored = mat as THREE.Material & { color?: THREE.Color };
   // Clay is one gray on purpose: only visibility changes there.
   if (!colored.color || preset === 'clay') return;
