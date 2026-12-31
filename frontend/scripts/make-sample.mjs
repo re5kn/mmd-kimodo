@@ -2,7 +2,7 @@
 // VMD motion, using only Node built-ins.
 //   node scripts/make-sample.mjs <outDir>
 // Output: <outDir>/sample-model/sample.pmx, <outDir>/sample-model/tex/checker.png,
-//         <outDir>/sample-walk.vmd
+//         <outDir>/sample-walk.vmd, <outDir>/props/{hammer,nail,ball}.pmx, <outDir>/props/hammer.glb
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -328,6 +328,134 @@ function writeVmd() {
   w.fixed(sjis('右足ＩＫ'), 20).u8(1);
   return w.toBuffer();
 }
+
+// ---------------------------------------------------------------- props
+// Shapes in PMX coordinates: { p, n } per corner, three corners per face, in PMX winding.
+function boxShape([cx, cy, cz], [sx, sy, sz]) {
+  const out = [];
+  for (let axis = 0; axis < 3; axis++) {
+    for (const s of [1, -1]) {
+      const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+      const n = [0, 0, 0];
+      n[axis] = s;
+      const corner = (a, b) => {
+        const p = [cx, cy, cz], half = [sx / 2, sy / 2, sz / 2];
+        p[axis] += s * half[axis];
+        p[u] += a * half[u];
+        p[v] += b * half[v];
+        return { p, n };
+      };
+      const q = [corner(-1, -s), corner(1, -s), corner(1, s), corner(-1, s)];
+      out.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+    }
+  }
+  return out;
+}
+function sphereShape([cx, cy, cz], r, segments = 24, rings = 12) {
+  const at = (i, j) => {
+    const [a, b] = [(i / segments) * 2 * Math.PI, (j / rings) * Math.PI];
+    const n = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)];
+    return { p: [cx + n[0] * r, cy + n[1] * r, cz + n[2] * r], n };
+  };
+  const out = [];
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < rings; j++) {
+      const [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+      if (j > 0) out.push(a, b, c);
+      if (j < rings - 1) out.push(a, c, d);
+    }
+  }
+  return out;
+}
+
+/** parts: { name, color, corners, specular?, power? }. bones: { name, nameEn, pos }, children of the first one. */
+function writePropPmx(name, nameEn, parts, propBones) {
+  const w = new Writer();
+  w.bytes(Buffer.from('PMX ', 'ascii')).f32(2.0);
+  w.u8(8).bytes([0, 0, 2, 1, 1, 1, 1, 1]);
+  w.text(name).text(nameEn).text('mmd-kimodo test prop').text('mmd-kimodo test prop');
+  const corners = parts.flatMap((p) => p.corners);
+  w.i32(corners.length);
+  for (const c of corners) w.f32(...c.p, ...c.n, 0, 0).u8(0).i8(0).f32(1);
+  w.i32(corners.length);
+  corners.forEach((_, i) => w.u16(i));
+  w.i32(0); // textures
+  w.i32(parts.length);
+  for (const p of parts) {
+    w.text(p.name).text(p.name).f32(...p.color, 1).f32(...(p.specular ?? [0, 0, 0])).f32(p.power ?? 5).f32(...p.color.map((c) => c * 0.4));
+    w.u8(0x10 | 0x02 | 0x04 | 0x08).f32(0, 0, 0, 1).f32(0.6);
+    w.i8(-1).i8(-1).u8(0).u8(1).u8(0).text('').i32(p.corners.length);
+  }
+  w.i32(propBones.length);
+  propBones.forEach((b, i) => w.text(b.name).text(b.nameEn).f32(...b.pos).i8(i === 0 ? -1 : 0).i32(0).u16(0x1e).f32(0, 0.5, 0));
+  w.i32(0).i32(0).i32(0).i32(0); // morphs, display frames, rigid bodies, joints
+  return w.toBuffer();
+}
+
+/** The same shapes as a GLB: meters, right-handed (Z mirrored, winding reversed). */
+function writePropGlb(name, parts) {
+  const chunks = [], bufferViews = [], accessors = [];
+  let length = 0;
+  const vec3 = (values, bounds) => {
+    const data = Buffer.from(new Float32Array(values.flat()).buffer);
+    bufferViews.push({ buffer: 0, byteOffset: length, byteLength: data.length });
+    const range = (f) => [0, 1, 2].map((k) => f(...values.map((v) => Math.fround(v[k]))));
+    accessors.push({ bufferView: bufferViews.length - 1, componentType: 5126, count: values.length, type: 'VEC3', ...(bounds && { min: range(Math.min), max: range(Math.max) }) });
+    chunks.push(data);
+    length += data.length;
+    return accessors.length - 1;
+  };
+  const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const primitives = parts.map((part, material) => {
+    const rh = [];
+    for (let i = 0; i < part.corners.length; i += 3) rh.push(part.corners[i], part.corners[i + 2], part.corners[i + 1]);
+    return {
+      attributes: { POSITION: vec3(rh.map((c) => [c.p[0] / 12.5, c.p[1] / 12.5, -c.p[2] / 12.5]), true), NORMAL: vec3(rh.map((c) => [c.n[0], c.n[1], -c.n[2]])) },
+      material,
+    };
+  });
+  const json = {
+    asset: { version: '2.0', generator: 'mmd-kimodo make-sample' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name, mesh: 0 }],
+    meshes: [{ name, primitives }],
+    materials: parts.map((p) => ({
+      name: p.name,
+      pbrMetallicRoughness: { baseColorFactor: [...p.color.map(linear), 1], metallicFactor: p.metallic ?? 0, roughnessFactor: p.roughness ?? 0.9 },
+    })),
+    buffers: [{ byteLength: length }],
+    bufferViews,
+    accessors,
+  };
+  const text = Buffer.from(JSON.stringify(json));
+  const jsonChunk = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, ' ')]);
+  return new Writer()
+    .bytes(Buffer.from('glTF', 'ascii')).u32(2).u32(12 + 8 + jsonChunk.length + 8 + length)
+    .u32(jsonChunk.length).bytes(Buffer.from('JSON', 'ascii')).bytes(jsonChunk)
+    .u32(length).bytes(Buffer.from('BIN\0', 'ascii')).bytes(Buffer.concat(chunks))
+    .toBuffer();
+}
+
+const STEEL = { color: [0.55, 0.57, 0.6], specular: [0.5, 0.5, 0.5], power: 30, metallic: 1, roughness: 0.4 };
+// 30 cm long, handle up, striking to the front (-Z).
+const hammer = [
+  { name: '柄', color: [0.72, 0.5, 0.3], corners: boxShape([0, 1.9, 0], [0.32, 3.8, 0.36]) },
+  { name: '頭', ...STEEL, corners: [...boxShape([0, 3.6, -0.1], [0.5, 0.5, 1.4]), ...boxShape([0, 3.6, -0.9], [0.65, 0.65, 0.2])] },
+];
+const center = { name: 'センター', nameEn: 'center', pos: [0, 0, 0] };
+const props = join(outDir, 'props');
+mkdirSync(props, { recursive: true });
+writeFileSync(join(props, 'hammer.pmx'), writePropPmx('金槌', 'hammer', hammer, [
+  center, { name: '持ち手', nameEn: 'grip', pos: [0, 0.9, 0] }, { name: '打面', nameEn: 'face', pos: [0, 3.6, -1] },
+]));
+writeFileSync(join(props, 'hammer.glb'), writePropGlb('hammer', hammer));
+// 10 cm long, the tip at the origin.
+writeFileSync(join(props, 'nail.pmx'), writePropPmx('釘', 'nail', [
+  { name: '釘', ...STEEL, corners: [...boxShape([0, 0.6, 0], [0.09, 1.2, 0.09]), ...boxShape([0, 1.22, 0], [0.26, 0.06, 0.26])] },
+], [center, { name: '釘頭', nameEn: 'head', pos: [0, 1.25, 0] }]));
+// 5 cm wide, the center at the origin.
+writeFileSync(join(props, 'ball.pmx'), writePropPmx('玉', 'ball', [{ name: '玉', color: [0.85, 0.2, 0.25], corners: sphereShape([0, 0, 0], 0.32) }], [center]));
 
 mkdirSync(join(outDir, 'sample-model', 'tex'), { recursive: true });
 writeFileSync(join(outDir, 'sample-model', 'sample.pmx'), writePmx());
