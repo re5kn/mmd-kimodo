@@ -64,14 +64,14 @@ public sealed class KimodoClient
     }
 
     /// <summary>Generates a motion and returns the VMD bytes. Throws <see cref="KimodoException"/> on failure.</summary>
-    public async Task<byte[]> GenerateAsync(string prompt, double duration, string pmxFilePath, CancellationToken ct)
+    public async Task<byte[]> GenerateAsync(string prompt, double duration, Stream pmxData, CancellationToken ct)
     {
         if (!Configured) throw new KimodoException(HttpStatusCode.ServiceUnavailable, "Kimodo のURL（Kimodo__Url）が設定されていません");
 
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(prompt.Trim()), "prompt");
         form.Add(new StringContent(duration.ToString("0.###", CultureInfo.InvariantCulture)), "duration");
-        var pmx = new StreamContent(File.OpenRead(pmxFilePath));
+        var pmx = new StreamContent(pmxData);
         pmx.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         form.Add(pmx, "pmx", "model.pmx");
 

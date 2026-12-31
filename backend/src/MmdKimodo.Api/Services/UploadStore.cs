@@ -30,10 +30,11 @@ public sealed class UploadStore
         public required string Dir { get; init; }
         public DateTime Created { get; } = DateTime.UtcNow;
         /// <summary>lower-case normalized relative path -> actual relative path ('/' separated).</summary>
-        public Dictionary<string, string> Files { get; } = new();
+        public ConcurrentDictionary<string, string> Files { get; } = new();
 
-        public string[] PmxCandidates => Files.Values
-            .Where(p => p.EndsWith(".pmx", StringComparison.OrdinalIgnoreCase))
+        /// <summary>Model files (PMX, VRM), nearest to the top folder first.</summary>
+        public string[] ModelCandidates => Files.Values
+            .Where(ModelLoader.IsModelFile)
             .OrderBy(p => p.Count(c => c == '/'))
             .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -134,6 +135,17 @@ public sealed class UploadStore
         if (safe is null || !upload.Files.TryGetValue(safe.ToLowerInvariant(), out var actual)) return null;
         var full = Path.GetFullPath(Path.Combine(upload.Dir, actual));
         return full.StartsWith(Path.GetFullPath(upload.Dir), StringComparison.Ordinal) ? full : null;
+    }
+
+    /// <summary>Adds a generated file (such as an image embedded in a model) to an upload.</summary>
+    public void AddFile(Upload upload, string relativePath, byte[] data)
+    {
+        var safe = SanitizeRelativePath(relativePath) ?? throw new InvalidDataException($"Invalid file path '{relativePath}'.");
+        if (upload.Files.ContainsKey(safe.ToLowerInvariant())) return;
+        var full = Path.Combine(upload.Dir, safe.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllBytes(full, data);
+        upload.Files[safe.ToLowerInvariant()] = safe;
     }
 
     /// <summary>

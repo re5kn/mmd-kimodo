@@ -70,7 +70,7 @@ public sealed class PmxMaterial
     public float EdgeSize { get; init; }
     public int TextureIndex { get; init; }
     public int SphereTextureIndex { get; init; }
-    /// <summary>0 = off, 1 = multiply (sph), 2 = add (spa), 3 = sub texture.</summary>
+    /// <summary>0 = off, 1 = multiply (sph), 2 = add (spa), 3 = sub texture. 4 = matcap: not part of PMX, added in linear light (VRM).</summary>
     public byte SphereMode { get; init; }
     public bool SharedToon { get; init; }
     /// <summary>Texture index, or 0-9 for toon01..toon10 when <see cref="SharedToon"/>.</summary>
@@ -78,6 +78,11 @@ public sealed class PmxMaterial
     public string Memo { get; init; } = "";
     /// <summary>Number of indices (3 per triangle) drawn by this material.</summary>
     public int IndexCount { get; init; }
+    /// <summary>
+    /// Not part of PMX, set for models converted from other formats. Null: blended by alpha, as
+    /// MMD draws everything. 0: opaque, the texture's alpha is ignored. Above 0: cut out below it.
+    /// </summary>
+    public float? AlphaCutoff { get; init; }
 }
 
 [Flags]
@@ -214,7 +219,7 @@ public enum PmxRigidBodyMode : byte
 }
 
 /// <summary>Rigid body. Size: sphere (radius, -, -), box (half extents), capsule (radius, height, -).</summary>
-public sealed class PmxRigidBody
+public sealed record PmxRigidBody
 {
     public string Name { get; init; } = "";
     public string NameEn { get; init; } = "";
@@ -235,6 +240,8 @@ public sealed class PmxRigidBody
     public float Restitution { get; init; }
     public float Friction { get; init; }
     public PmxRigidBodyMode Mode { get; init; }
+    /// <summary>Not part of PMX, set for models converted from other formats: multiplies gravity for this body.</summary>
+    public float GravityScale { get; init; } = 1;
 }
 
 /// <summary>Joint between two rigid bodies (type 0 = 6DOF spring).</summary>

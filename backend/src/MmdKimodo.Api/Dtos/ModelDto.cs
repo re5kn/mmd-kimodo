@@ -55,7 +55,9 @@ public sealed record MaterialDto(
     bool SharedToon,
     int ToonIndex,
     int IndexStart,
-    int IndexCount);
+    int IndexCount,
+    /// <summary>Converted models only. Null: alpha blending, 0: opaque, above 0: cut out below it.</summary>
+    float? AlphaCutoff = null);
 
 /// <summary>Texture referenced by the PMX; <c>Url</c> is null when the file was not uploaded.</summary>
 public sealed record TextureDto(string Path, string? Url);
@@ -126,7 +128,9 @@ public sealed record RigidBodyDto(
     float AngularDamping,
     float Restitution,
     float Friction,
-    int Mode);
+    int Mode,
+    /// <summary>Multiplies gravity for this body (1 for PMX models).</summary>
+    float GravityScale = 1);
 
 public sealed record JointDto(
     string Name,

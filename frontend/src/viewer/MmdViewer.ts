@@ -30,6 +30,7 @@ import { createSharedToonTextures, sharedToonIndexFromPath } from './sharedToons
 import { SUB_UV_ATTRIBUTE, SphereMode, createMmdLightUniform } from './mmdShading';
 import { DEFAULT_LIGHTING, resolveLighting, type LightingSettings } from './lighting';
 import { DEFAULT_EFFECTS, PostEffects, effectsActive, resolveToneMapping, type EffectSettings } from './postEffects';
+import { cutOutlines } from './outlineCutout';
 import { ShadowRig, shadowBounds } from './shadows';
 import { createSkinLightUniforms, isSkinMaterial, skinLightStore, skinLightSwitch, updateSkinLightUniforms } from './skinLight';
 
@@ -181,6 +182,9 @@ export class MmdViewer {
     this.scene.add(this.grid);
 
     this.sharedToons = createSharedToonTextures();
+    this.scene.onBeforeRender = () => {
+      if (Array.isArray(this.mesh?.material)) cutOutlines(this.mesh.material, this.materialSources);
+    };
 
     this.applyPresetLighting();
 
@@ -330,7 +334,7 @@ export class MmdViewer {
 
     const sphereFor = (index: number, mode: number) => {
       const map = index >= 0 ? textures[index] : null;
-      if (!map || mode === SphereMode.None || mode > SphereMode.SubTexture) return null;
+      if (!map || mode === SphereMode.None || mode > SphereMode.Matcap) return null;
       // Sub-texture spheres need additional UV1; without it MMD shows nothing either.
       if (mode === SphereMode.SubTexture && !hasSubUv) return null;
       return { map, mode };
@@ -355,6 +359,7 @@ export class MmdViewer {
         map: m.textureIndex >= 0 ? textures[m.textureIndex] ?? null : null,
         toon: toonFor(m.sharedToon, m.toonIndex),
         sphere: sphereFor(m.sphereTextureIndex, m.sphereMode),
+        alphaCutoff: m.alphaCutoff,
         outline: {
           thickness: m.edgeSize / 300,
           color: [m.edgeColor[0], m.edgeColor[1], m.edgeColor[2]],

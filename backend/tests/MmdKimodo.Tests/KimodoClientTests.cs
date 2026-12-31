@@ -30,12 +30,7 @@ public class KimodoClientTests
     private static HttpResponseMessage Json(HttpStatusCode code, string json)
         => new(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
-    private static string TempPmx()
-    {
-        var path = Path.GetTempFileName();
-        File.WriteAllBytes(path, Encoding.ASCII.GetBytes("PMX fake"));
-        return path;
-    }
+    private static MemoryStream FakePmx() => new(Encoding.ASCII.GetBytes("PMX fake"));
 
     [Theory]
     [InlineData("A person walks forward.", 6.0, true)]
@@ -89,24 +84,17 @@ public class KimodoClientTests
     {
         var vmd = Encoding.ASCII.GetBytes("Vocaloid Motion Data 0002");
         var handler = new FakeHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(vmd) }));
-        var pmx = TempPmx();
-        try
-        {
-            var result = await Client(handler).GenerateAsync(" A person waves. ", 4.5, pmx, CancellationToken.None);
-            Assert.Equal(vmd, result);
-            var (req, body) = handler.Requests.Single();
-            Assert.Equal(HttpMethod.Post, req.Method);
-            Assert.Equal("http://kimodo:9560/generate", req.RequestUri!.ToString());
-            Assert.Contains("name=prompt", body);
-            Assert.Contains("A person waves.", body);
-            Assert.DoesNotContain(" A person waves. ", body);
-            Assert.Contains("4.5", body);
-            Assert.Contains("PMX fake", body);
-        }
-        finally
-        {
-            File.Delete(pmx);
-        }
+        var pmx = FakePmx();
+        var result = await Client(handler).GenerateAsync(" A person waves. ", 4.5, pmx, CancellationToken.None);
+        Assert.Equal(vmd, result);
+        var (req, body) = handler.Requests.Single();
+        Assert.Equal(HttpMethod.Post, req.Method);
+        Assert.Equal("http://kimodo:9560/generate", req.RequestUri!.ToString());
+        Assert.Contains("name=prompt", body);
+        Assert.Contains("A person waves.", body);
+        Assert.DoesNotContain(" A person waves. ", body);
+        Assert.Contains("4.5", body);
+        Assert.Contains("PMX fake", body);
     }
 
     [Theory]
@@ -116,32 +104,18 @@ public class KimodoClientTests
     public async Task GenerateMapsServerErrors(HttpStatusCode upstream, string body, HttpStatusCode expected, string message)
     {
         var handler = new FakeHandler(_ => Task.FromResult(Json(upstream, body)));
-        var pmx = TempPmx();
-        try
-        {
-            var e = await Assert.ThrowsAsync<KimodoException>(() => Client(handler).GenerateAsync("x", 6, pmx, CancellationToken.None));
-            Assert.Equal(expected, e.Status);
-            Assert.Contains(message, e.Message);
-        }
-        finally
-        {
-            File.Delete(pmx);
-        }
+        var pmx = FakePmx();
+        var e = await Assert.ThrowsAsync<KimodoException>(() => Client(handler).GenerateAsync("x", 6, pmx, CancellationToken.None));
+        Assert.Equal(expected, e.Status);
+        Assert.Contains(message, e.Message);
     }
 
     [Fact]
     public async Task GenerateFailsWhenServerIsDown()
     {
         var handler = new FakeHandler(_ => throw new HttpRequestException("refused"));
-        var pmx = TempPmx();
-        try
-        {
-            var e = await Assert.ThrowsAsync<KimodoException>(() => Client(handler).GenerateAsync("x", 6, pmx, CancellationToken.None));
-            Assert.Equal(HttpStatusCode.BadGateway, e.Status);
-        }
-        finally
-        {
-            File.Delete(pmx);
-        }
+        var pmx = FakePmx();
+        var e = await Assert.ThrowsAsync<KimodoException>(() => Client(handler).GenerateAsync("x", 6, pmx, CancellationToken.None));
+        Assert.Equal(HttpStatusCode.BadGateway, e.Status);
     }
 }

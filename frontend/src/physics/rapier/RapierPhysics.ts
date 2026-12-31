@@ -83,6 +83,7 @@ export class RapierPhysics implements PhysicsEngine {
         .setRotation({ x: this.q.x, y: this.q.y, z: this.q.z, w: this.q.w })
         .setLinearDamping(toRapierDamping(def.linearDamping))
         .setAngularDamping(toRapierDamping(def.angularDamping))
+        .setGravityScale(def.gravityScale ?? 1)
         .setCanSleep(false);
       const rb = world.createRigidBody(desc);
       const collider = this.createShape(def.shape, def.size)

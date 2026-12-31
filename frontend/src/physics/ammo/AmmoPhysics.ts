@@ -117,6 +117,9 @@ export class AmmoPhysics implements PhysicsEngine {
       rb.setActivationState(DISABLE_DEACTIVATION);
       rb.setSleepingThresholds(0, 0);
       this.world.addRigidBody(rb, 1 << (def.group & 15), def.collisionMask & 0xffff);
+      // Adding a body gives it the world's gravity, so its own comes after.
+      const gravityScale = def.gravityScale ?? 1;
+      if (gravityScale !== 1) rb.setGravity(this.v3([0, GRAVITY * gravityScale, 0]));
       this.bodies.push({ rb, kinematic });
       this.owned.push(shape, motionState);
     }

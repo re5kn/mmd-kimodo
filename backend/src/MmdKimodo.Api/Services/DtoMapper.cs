@@ -57,7 +57,7 @@ public static class DtoMapper
         {
             var dto = new MaterialDto(mt.Name, mt.NameEn, A(mt.Diffuse), A(mt.Specular), mt.Specularity, A(mt.Ambient),
                 (int)mt.Flags, A(mt.EdgeColor), mt.EdgeSize, mt.TextureIndex, mt.SphereTextureIndex, mt.SphereMode,
-                mt.SharedToon, mt.ToonIndex, start, mt.IndexCount);
+                mt.SharedToon, mt.ToonIndex, start, mt.IndexCount, mt.AlphaCutoff);
             start += mt.IndexCount;
             return dto;
         }).ToArray();
@@ -104,7 +104,7 @@ public static class DtoMapper
 
         var rigidBodies = m.RigidBodies.Select(rb => new RigidBodyDto(
             rb.Name, rb.NameEn, rb.Bone, rb.Group, rb.CollisionMask, (int)rb.Shape, A(rb.Size), A(rb.Position), A(rb.Rotation),
-            rb.Mass, rb.LinearDamping, rb.AngularDamping, rb.Restitution, rb.Friction, (int)rb.Mode)).ToArray();
+            rb.Mass, rb.LinearDamping, rb.AngularDamping, rb.Restitution, rb.Friction, (int)rb.Mode, rb.GravityScale)).ToArray();
 
         var joints = m.Joints.Select(j => new JointDto(
             j.Name, j.NameEn, j.Type, j.RigidBodyA, j.RigidBodyB, A(j.Position), A(j.Rotation),

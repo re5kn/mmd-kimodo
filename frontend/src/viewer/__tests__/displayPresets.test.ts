@@ -9,6 +9,7 @@ import {
   FIGURE_FINISH,
   SKIN,
   SKIN_SCATTER_LINE,
+  alphaSettings,
   createPresetMaterial,
   specularityToRoughness,
   type PresetMaterialSource,
@@ -25,6 +26,19 @@ const source = (map: THREE.Texture | null = null): PresetMaterialSource => ({
   outline: { thickness: 0.003, color: [0, 0, 0], alpha: 1, visible: true },
 });
 const shared = {};
+
+describe('alphaSettings', () => {
+  test('PMX materials always blend', () => {
+    expect(alphaSettings({}, 1)).toEqual({ transparent: true, alphaTest: 0.001 });
+    expect(alphaSettings({ alphaCutoff: null }, 0.5)).toEqual({ transparent: true, alphaTest: 0.001 });
+  });
+  test('opaque and cut-out materials blend only while see-through', () => {
+    expect(alphaSettings({ alphaCutoff: 0 }, 1)).toEqual({ transparent: false, alphaTest: 0 });
+    expect(alphaSettings({ alphaCutoff: 0.5 }, 1)).toEqual({ transparent: false, alphaTest: 0.5 });
+    // The cutoff follows the opacity, so fading does not eat into the shape.
+    expect(alphaSettings({ alphaCutoff: 0.5 }, 0.4)).toEqual({ transparent: true, alphaTest: 0.2 });
+  });
+});
 
 describe('display presets', () => {
   test('every preset builds a material that keeps opacity, sidedness and outline', () => {

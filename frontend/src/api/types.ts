@@ -51,6 +51,8 @@ export interface MaterialDto {
   toonIndex: number;
   indexStart: number;
   indexCount: number;
+  /** Converted models only. Missing / null: alpha blending (MMD), 0: opaque, above 0: cut out below it. */
+  alphaCutoff?: number | null;
 }
 
 export interface TextureDto {
@@ -142,6 +144,8 @@ export interface RigidBodyDto {
   restitution: number;
   friction: number;
   mode: number;
+  /** Multiplies gravity for this body (converted models; default 1). */
+  gravityScale?: number;
 }
 
 /** Joint between two rigid bodies (type 0 = 6DOF spring). */
