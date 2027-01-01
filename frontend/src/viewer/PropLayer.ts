@@ -24,6 +24,8 @@ export class PropLayer {
   readonly group = new THREE.Group();
   private readonly resources = new Map<ModelDto, ModelResources>();
   private items = new Map<string, Item>();
+  /** World matrix (PMX) of a bone of the main model, or null when it has none of that name. */
+  boneMatrix: (name: string) => THREE.Matrix4 | null = () => null;
 
   constructor(
     private readonly context: ModelResourceContext,
@@ -57,10 +59,10 @@ export class PropLayer {
     for (const item of this.items.values()) item.mesh.material = this.materials(item.resources);
   }
 
-  /** Moves every prop to where it belongs. */
+  /** Moves every prop to where it belongs: call whenever the main model's pose has changed. */
   place(): void {
     for (const { prop, mesh } of this.items.values()) {
-      toThreeMatrix(propMatrix(prop), mesh.matrix);
+      toThreeMatrix(propMatrix(prop, prop.attach === null ? null : this.boneMatrix(prop.attach)), mesh.matrix);
       mesh.matrixWorldNeedsUpdate = true;
     }
   }

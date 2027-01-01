@@ -1,9 +1,10 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import type { ModelDto } from '../api/types';
+import { copyNumber } from './saved';
 
 export type Vec3 = readonly [number, number, number];
 
-/** Where something is placed, in PMX coordinates (left-handed, front is -Z). */
+/** Position and rotation seen from what a prop is attached to, in PMX coordinates (left-handed, front is -Z). */
 export interface Placement {
   position: Vec3;
   /** Degrees, turned around Y, then X, then Z (as PMX rigid bodies). */
@@ -17,7 +18,17 @@ export interface Prop extends Placement {
   /** Copies of a prop share this object (and so its geometry and textures). */
   model: ModelDto;
   visible: boolean;
+  /** Bone of the main model that the prop follows (by name), or null: stands in the world. */
+  attach: string | null;
   scale: number;
+  /** Point of the prop (its own coordinates) that is put at the placement; rotation and scale leave it there. */
+  hold: Vec3;
+  /** Placements on the other bones it was attached to, by bone name ('' = world), for switching back. */
+  placements: Readonly<Record<string, Placement>>;
+  /** Tells props with the same model apart (0, 1, ...). */
+  copy: number;
+  /** Shown to the user, e.g. when the bone it was attached to is gone. */
+  warning?: string;
 }
 
 let nextId = 1;
@@ -43,12 +54,16 @@ export function createProp(model: ModelDto, others: readonly Prop[]): Prop {
     visible: true,
     position: [0, 0, 0],
     rotation: [0, 0, 0],
+    attach: null,
     scale: 1,
+    hold: [0, 0, 0],
+    placements: {},
+    copy: copyNumber(model, others),
   };
 }
 
 export function duplicateProp(prop: Prop, others: readonly Prop[]): Prop {
-  return { ...prop, id: newPropId(), name: uniqueName(prop.name, others.map((p) => p.name)) };
+  return { ...prop, id: newPropId(), copy: copyNumber(prop.model, others), name: uniqueName(prop.name, others.map((p) => p.name)) };
 }
 
 const ONE = new Vector3(1, 1, 1);
@@ -58,9 +73,14 @@ export function placementMatrix(p: Placement, out = new Matrix4()): Matrix4 {
   return out.compose(new Vector3(...p.position), new Quaternion().setFromEuler(new Euler(x, y, z, 'YXZ')), ONE);
 }
 
-/** World matrix of a prop in PMX coordinates. */
-export function propMatrix(p: Prop, out = new Matrix4()): Matrix4 {
-  return placementMatrix(p, out).scale(new Vector3(p.scale, p.scale, p.scale));
+/**
+ * World matrix of a prop in PMX coordinates:
+ * bone × placement × scale × inverse of the hold point.
+ */
+export function propMatrix(p: Prop, bone: Matrix4 | null = null, out = new Matrix4()): Matrix4 {
+  placementMatrix(p, out).scale(new Vector3(p.scale, p.scale, p.scale));
+  out.multiply(new Matrix4().makeTranslation(-p.hold[0], -p.hold[1], -p.hold[2]));
+  return bone ? out.premultiply(bone) : out;
 }
 
 /** The same transform in three.js space (Z mirrored): M' = S M S. */

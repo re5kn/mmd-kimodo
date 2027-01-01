@@ -25,6 +25,16 @@ test('scales, turns around Y, X, Z and moves', () => {
   near(new Vector3(0, 1, 0).applyMatrix4(propMatrix(p)), [3, 2, 3]);
 });
 
+test('an attached prop keeps its hold point on the bone', () => {
+  // Bone at (5,0,0), turned by 90 degrees around Z: its X axis points up.
+  const bone = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(5, 0, 0);
+  const at = (rotation: Prop['rotation'], scale: number): Prop => ({ ...createProp(model('a'), []), attach: '右手首', position: [1, 0, 0], rotation, scale, hold: [0, 3, 0] });
+  for (const p of [at([0, 0, 0], 1), at([30, -50, 70], 1), at([30, -50, 70], 2.5)]) near(new Vector3(0, 3, 0).applyMatrix4(propMatrix(p, bone)), [5, 1, 0]);
+  // 1 above the hold point, scaled by 2: along the bone's Y axis (world -X), with X by 90 along its Z axis.
+  near(new Vector3(0, 4, 0).applyMatrix4(propMatrix(at([0, 0, 0], 2), bone)), [3, 1, 0]);
+  near(new Vector3(0, 4, 0).applyMatrix4(propMatrix(at([90, 0, 0], 2), bone)), [5, 1, 2]);
+});
+
 test('three.js space mirrors Z on both sides', () => {
   const m = propMatrix({ ...createProp(model('a'), []), position: [1, 2, 3], rotation: [10, 20, 30], scale: 1.5 });
   const mirror = new Matrix4().makeScale(1, 1, -1);

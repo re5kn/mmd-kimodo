@@ -9,6 +9,8 @@ import { filesFromDrop, filesFromInput, isModelFile, isMotionFile } from './file
 import { clipAt, clipContains, clipEnd, emptyMotion, newClipId, timelineEnd, type MotionClip } from './mmd/clips';
 import { bindMotion, type BoundMotion } from './mmd/motion';
 import { spliceMotion } from './mmd/splice';
+import { attachProp } from './props/attach';
+import { fitPropTo, savePropSetup } from './props/saved';
 import { createProp, duplicateProp, isPropFile, type Prop } from './props/props';
 import { DEFAULT_VIEWER_OPTIONS, type MmdViewer, type ViewerOptions } from './viewer/MmdViewer';
 
@@ -105,13 +107,19 @@ export default function App() {
     return run(label, () => uploadModel(files, inUse));
   };
 
-  const addProp = (m: ModelDto) => setProps((ps) => [...ps, createProp(m, ps)]);
+  const addProp = (m: ModelDto) => setProps((ps) => [...ps, fitPropTo(model, createProp(m, ps))]);
+
+  // Props stay when the main model changes, attached as they were last time with that model.
+  const showModel = (m: ModelDto) => {
+    setModel(m);
+    setProps((ps) => ps.map((p) => fitPropTo(m, p)));
+  };
 
   const loadModelFiles = async (files: UploadFile[]) => {
     const m = await upload('モデルを読み込み中…', files);
     // A dropped GLB is a prop: it must not take the character's place.
     if (m && isPropFile(m.pmxPath)) addProp(m);
-    else if (m) setModel(m);
+    else if (m) showModel(m);
   };
 
   const loadPropFiles = async (files: UploadFile[]) => {
@@ -119,7 +127,13 @@ export default function App() {
     if (m) addProp(m);
   };
 
-  const changeProp = (id: string, patch: Partial<Prop>) => setProps((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  const updateProp = (id: string, update: (p: Prop) => Prop) => {
+    const prop = props.find((p) => p.id === id);
+    if (!prop) return;
+    const next = update(prop);
+    setProps((ps) => ps.map((p) => (p.id === id ? next : p)));
+    if (model) savePropSetup(model, next);
+  };
 
   const loadMotionFile = async (file: File | null) => {
     if (!file) return;
@@ -269,15 +283,22 @@ export default function App() {
           onSelectPmx={async (path) => {
             if (!model) return;
             const m = await run('モデルを読み込み中…', () => loadModelFromUpload(model.uploadId, path));
-            if (m) setModel(m);
+            if (m) showModel(m);
           }}
           props={props}
           onPropFiles={(list) => loadPropFiles(filesFromInput(list))}
           onSelectPropFile={async (prop, path) => {
             const m = await run('小物を読み込み中…', () => loadModelFromUpload(prop.model.uploadId, path));
-            if (m) changeProp(prop.id, { model: m });
+            if (m) {
+              setProps((ps) => ps.map((p) => {
+                if (p.id !== prop.id) return p;
+                const loaded = createProp(m, ps.filter((o) => o !== p));
+                return { ...fitPropTo(model, loaded), id: p.id, visible: p.visible };
+              }));
+            }
           }}
-          onChangeProp={changeProp}
+          onChangeProp={(id, patch) => updateProp(id, (p) => ({ ...p, ...patch }))}
+          onAttachProp={(id, bone) => updateProp(id, (p) => attachProp(p, bone, model))}
           onDuplicateProp={(id) => setProps((ps) => ps.flatMap((p) => (p.id === id ? [p, duplicateProp(p, ps)] : [p])))}
           onDeleteProp={(id) => setProps((ps) => ps.filter((p) => p.id !== id))}
           onDeleteClip={deleteSelectedClip}

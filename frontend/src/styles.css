@@ -185,3 +185,8 @@ button.link { border: none; background: none; padding: 0 2px; color: var(--accen
 .vector-field { display: grid; grid-template-columns: 56px repeat(3, minmax(0, 1fr)); align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; }
 .vector-field > span { color: var(--muted); }
 .number-field { font: inherit; width: 100%; min-width: 0; padding: 2px 4px; text-align: right; border: 1px solid var(--border); border-radius: 4px; }
+.vector-field.wide { grid-template-columns: 56px minmax(0, 1fr); }
+.vector-field.wide input, .vector-field.wide select { font: inherit; min-width: 0; padding: 2px 4px; border: 1px solid var(--border); border-radius: 4px; }
+.attach-buttons { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 4px; margin-top: 4px; }
+.attach-buttons button { padding: 3px 2px; font-size: 11px; }
+.attach-buttons button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }

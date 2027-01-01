@@ -33,6 +33,7 @@ interface Props {
   onPropFiles: (list: FileList | null) => void;
   onSelectPropFile: (prop: Prop, path: string) => void;
   onChangeProp: (id: string, patch: Partial<Prop>) => void;
+  onAttachProp: (id: string, bone: string | null) => void;
   onDuplicateProp: (id: string) => void;
   onDeleteProp: (id: string) => void;
   onDeleteClip: () => void;
@@ -117,10 +118,12 @@ export function Sidebar(p: Props) {
 
       <PropsSection
         props={p.props}
+        main={m}
         busy={!!p.busy}
         onAddFiles={p.onPropFiles}
         onSelectFile={p.onSelectPropFile}
         onChange={p.onChangeProp}
+        onAttach={p.onAttachProp}
         onDuplicate={p.onDuplicateProp}
         onDelete={p.onDeleteProp}
       />
