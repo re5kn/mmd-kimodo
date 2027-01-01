@@ -16,4 +16,12 @@ public class UploadStoreTests
     {
         Assert.Equal(expected, UploadStore.SanitizeRelativePath(input));
     }
+
+    [Fact]
+    public void ListsCharactersBeforeProps()
+    {
+        var upload = new UploadStore.Upload { Id = "x", Dir = "x" };
+        foreach (var f in new[] { "cup.GLB", "readme.txt", "model/b.pmx", "model/a.vrm" }) upload.Files[f.ToLowerInvariant()] = f;
+        Assert.Equal(["model/a.vrm", "model/b.pmx", "cup.GLB"], upload.ModelCandidates);
+    }
 }

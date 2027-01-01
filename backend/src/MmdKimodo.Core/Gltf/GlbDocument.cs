@@ -69,6 +69,10 @@ public sealed class GlbDocument
         return new GlbDocument(data, doc.RootElement.Clone(), binStart, binLength);
     }
 
+    /// <summary>Exceptions that wrong indices or value types in the file's JSON lead to.</summary>
+    internal static bool IsMalformed(Exception e) => e is JsonException or InvalidOperationException or IndexOutOfRangeException
+        or ArgumentException or FormatException or OverflowException or KeyNotFoundException;
+
     private static uint U32(byte[] d, int at) => BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(at));
 
     private static GltfNode ReadNode(JsonElement e, int index)

@@ -19,15 +19,11 @@ public static class VrmReader
             if (ext.Prop("VRM") is { } v0) return ReadV0(gltf, v0);
             throw new InvalidDataException("No VRM data (humanoid information) in the file.");
         }
-        catch (Exception e) when (IsMalformed(e))
+        catch (Exception e) when (GlbDocument.IsMalformed(e))
         {
             throw new InvalidDataException($"Broken VRM file: {e.Message}", e);
         }
     }
-
-    /// <summary>Exceptions that wrong indices or value types in the file's JSON lead to.</summary>
-    internal static bool IsMalformed(Exception e) => e is JsonException or InvalidOperationException or IndexOutOfRangeException
-        or ArgumentException or FormatException or OverflowException or KeyNotFoundException;
 
     // ---- VRM 1.0
 
@@ -88,7 +84,7 @@ public static class VrmReader
                 Line("ライセンス", meta.Str("licenseUrl")),
                 Line("その他のライセンス", meta.Str("otherLicenseUrl"))),
             Humanoid = CheckHumanoid(humanoid),
-            Materials = gltf.Root.Items("materials").Select((m, i) => ReadGltfMaterial(m, i)).ToArray(),
+            Materials = gltf.Root.Items("materials").Select((m, i) => GltfMaterialReader.Read(m, i)).ToArray(),
             Expressions = expressions.ToArray(),
             Colliders = colliders.ToArray(),
             SpringJoints = UniqueNodes(joints),
@@ -112,41 +108,6 @@ public static class VrmReader
             }
         }
         return list.ToArray();
-    }
-
-    /// <summary>glTF material, with the VRM 1.0 MToon extension when present.</summary>
-    private static VrmMaterial ReadGltfMaterial(JsonElement m, int index)
-    {
-        var pbr = m.Prop("pbrMetallicRoughness");
-        var ext = m.Prop("extensions");
-        var mtoon = ext.Prop("VRMC_materials_mtoon");
-        var texture = pbr.Prop("baseColorTexture");
-        var transform = texture.Prop("extensions").Prop("KHR_texture_transform");
-        var offset = transform.Floats("offset", 0, 0);
-        var scale = transform.Floats("scale", 1, 1);
-        var c = pbr.Floats("baseColorFactor", 1, 1, 1, 1);
-        var color = new Vector4(ToSrgb(new Vector3(c[0], c[1], c[2])), c[3]);
-        bool unlit = mtoon is null && ext.Prop("KHR_materials_unlit") is not null;
-        return new VrmMaterial
-        {
-            Name = MaterialName(m, index),
-            Color = color,
-            Texture = texture.Int("index"),
-            UvTransform = new Vector4(offset[0], offset[1], scale[0], scale[1]),
-            ShadeColor = unlit ? null
-                : mtoon is not null ? ToSrgb(mtoon.Vec3("shadeColorFactor"))
-                // Plain glTF materials have no shade color: a neutral, soft shadow.
-                : 0.75f * new Vector3(color.X, color.Y, color.Z),
-            ShadingToony = mtoon is null ? 0.5f : mtoon.Float("shadingToonyFactor", 0.9f),
-            ShadingShift = mtoon.Float("shadingShiftFactor", 0),
-            MatcapTexture = mtoon.Vec3("matcapFactor", Vector3.One) == Vector3.Zero ? -1 : mtoon.Prop("matcapTexture").Int("index"),
-            AlphaMode = m.Str("alphaMode") switch { "MASK" => VrmAlphaMode.Mask, "BLEND" => VrmAlphaMode.Blend, _ => VrmAlphaMode.Opaque },
-            AlphaCutoff = m.Float("alphaCutoff", 0.5f),
-            DoubleSided = m.Bool("doubleSided"),
-            RenderQueue = mtoon.Int("renderQueueOffsetNumber", 0),
-            OutlineWidth = mtoon.Str("outlineWidthMode") is null or "none" ? 0 : mtoon.Float("outlineWidthFactor", 0),
-            OutlineColor = ToSrgb(mtoon.Vec3("outlineColorFactor")),
-        };
     }
 
     // ---- VRM 0.x
@@ -207,7 +168,7 @@ public static class VrmReader
                 Line("その他の許諾条件", meta.Str("otherPermissionUrl"))),
             Humanoid = CheckHumanoid(humanoid),
             Materials = gltf.Root.Items("materials").Select((m, i) =>
-                i < properties.Length ? ReadV0Material(m, properties[i], i) : ReadGltfMaterial(m, i)).ToArray(),
+                i < properties.Length ? ReadV0Material(m, properties[i], i) : GltfMaterialReader.Read(m, i)).ToArray(),
             Expressions = expressions,
             Colliders = colliders,
             SpringJoints = UniqueNodes(joints),
@@ -218,11 +179,11 @@ public static class VrmReader
     }
 
     /// <summary>Unity material properties (colors are sRGB there already).</summary>
-    private static VrmMaterial ReadV0Material(JsonElement m, JsonElement p, int index)
+    private static GltfMaterial ReadV0Material(JsonElement m, JsonElement p, int index)
     {
         var shader = p.Str("shader") ?? "";
         bool mtoon = shader == "VRM/MToon";
-        if (!mtoon && !shader.StartsWith("VRM/Unlit", StringComparison.Ordinal)) return ReadGltfMaterial(m, index);
+        if (!mtoon && !shader.StartsWith("VRM/Unlit", StringComparison.Ordinal)) return GltfMaterialReader.Read(m, index);
         var (f, v, t) = (p.Prop("floatProperties"), p.Prop("vectorProperties"), p.Prop("textureProperties"));
         var c = v.Floats("_Color", 1, 1, 1, 1);
         // Unity's texture origin is bottom-left: convert the offset to glTF's top-left.
@@ -236,17 +197,17 @@ public static class VrmReader
             "VRM/UnlitTransparent" or "VRM/UnlitTransparentZWrite" => 2,
             _ => 0,
         };
-        return new VrmMaterial
+        return new GltfMaterial
         {
-            Name = MaterialName(m, index),
+            Name = GltfMaterialReader.MaterialName(m, index),
             Color = new Vector4(c[0], c[1], c[2], c[3]),
             Texture = t.Int("_MainTex"),
-            UvTransform = new Vector4(st[0], 1 - st[3] - st[1], st[2], st[3]),
+            UvTransform = new Matrix3x2(st[2], 0, 0, st[3], st[0], 1 - st[3] - st[1]),
             ShadeColor = mtoon ? v.Vec3("_ShadeColor", new Vector3(0.97f, 0.81f, 0.86f)) : null,
             ShadingToony = toony,
             ShadingShift = -shift0 - (1 - toony),
             MatcapTexture = t.Int("_SphereAdd"),
-            AlphaMode = blend switch { 0 => VrmAlphaMode.Opaque, 1 => VrmAlphaMode.Mask, _ => VrmAlphaMode.Blend },
+            AlphaMode = blend switch { 0 => GltfAlphaMode.Opaque, 1 => GltfAlphaMode.Mask, _ => GltfAlphaMode.Blend },
             AlphaCutoff = f.Float("_Cutoff", 0.5f),
             DoubleSided = mtoon ? f.Int("_CullMode", 2) == 0 : m.Bool("doubleSided"),
             RenderQueue = p.Int("renderQueue", 0),
@@ -312,13 +273,6 @@ public static class VrmReader
     /// <summary>A node can swing only once; the first setting wins.</summary>
     private static VrmSpringJoint[] UniqueNodes(IEnumerable<VrmSpringJoint> joints)
         => joints.Where(j => j.Node >= 0).DistinctBy(j => j.Node).ToArray();
-
-    private static string MaterialName(JsonElement m, int index) => m.Str("name") is { Length: > 0 } n ? n : $"material_{index}";
-
-    private static Vector3 ToSrgb(Vector3 linear) => new(ToSrgb(linear.X), ToSrgb(linear.Y), ToSrgb(linear.Z));
-
-    private static float ToSrgb(float v)
-        => v <= 0 ? 0 : v >= 1 ? 1 : v <= 0.0031308f ? v * 12.92f : 1.055f * MathF.Pow(v, 1 / 2.4f) - 0.055f;
 
     private static string? Line(string label, string? value) => string.IsNullOrWhiteSpace(value) ? null : $"{label}: {value}";
 

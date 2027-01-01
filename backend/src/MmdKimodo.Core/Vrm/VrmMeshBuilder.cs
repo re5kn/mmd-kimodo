@@ -42,15 +42,8 @@ internal sealed class VrmMeshBuilder(
             AddMesh(i, node, meshes[node.Mesh]);
         }
         if (_vertices.Count == 0) throw new InvalidDataException("The model has no mesh.");
-        var materials = _faces.Where(f => f.Value.Count > 0).Select(f => new MaterialFaces(f.Key, f.Value)).OrderBy(DrawOrder).ToArray();
+        var materials = _faces.Where(f => f.Value.Count > 0).Select(f => new MaterialFaces(f.Key, f.Value)).OrderBy(m => vrm.Materials[m.Material].DrawOrder).ThenBy(m => m.Material).ToArray();
         return new Result(_vertices.ToArray(), materials, new VrmMorphBuilder(vrm, _targets).Build());
-    }
-
-    /// <summary>MMD draws in material order: solid ones first, then blended ones by their render queue.</summary>
-    private (int, int, int) DrawOrder(MaterialFaces m)
-    {
-        var src = vrm.Materials[m.Material];
-        return ((int)src.AlphaMode, src.AlphaMode == VrmAlphaMode.Blend ? src.RenderQueue : 0, m.Material);
     }
 
     private void AddMesh(int nodeIndex, GltfNode node, JsonElement mesh)
@@ -65,12 +58,12 @@ internal sealed class VrmMeshBuilder(
             if (mode != 4) continue; // points, lines and strips do not occur in VRM avatars
             int material = p.Int("material");
             if (material < 0 || material >= vrm.Materials.Length) throw new InvalidDataException("A mesh has no material.");
-            var uv = vrm.Materials[material].UvTransform;
-            var key = $"{p.Prop("attributes")}|{p.Prop("targets")}|{uv}";
+            var source = vrm.Materials[material];
+            var key = $"{p.Prop("attributes")}|{p.Prop("targets")}|{source.TexCoord}|{source.UvTransform}";
             if (!added.TryGetValue(key, out int start))
             {
                 added[key] = start = _vertices.Count;
-                AddVertices(nodeIndex, node, p, uv);
+                AddVertices(nodeIndex, node, p, source);
             }
             int count = _vertices.Count - start;
             var indices = p.Int("indices") is >= 0 and var ia ? _gltf.ReadInts(ia, 1) : Enumerable.Range(0, count).ToArray();
@@ -86,21 +79,13 @@ internal sealed class VrmMeshBuilder(
         }
     }
 
-    /// <summary>Joint indices and weights (4 per vertex) of each JOINTS_n / WEIGHTS_n pair.</summary>
-    public static IEnumerable<(int[] Joints, float[] Weights)> ReadSkin(GlbDocument gltf, JsonElement primitive)
-    {
-        var attributes = primitive.Prop("attributes");
-        for (int set = 0; attributes.Int($"JOINTS_{set}") is >= 0 and var ja && attributes.Int($"WEIGHTS_{set}") is >= 0 and var wa; set++)
-            yield return (gltf.ReadInts(ja, 4), gltf.ReadFloats(wa, 4));
-    }
-
-    private void AddVertices(int nodeIndex, GltfNode node, JsonElement primitive, Vector4 uvTransform)
+    private void AddVertices(int nodeIndex, GltfNode node, JsonElement primitive, GltfMaterial material)
     {
         var attributes = primitive.Prop("attributes");
         var positions = _gltf.ReadFloats(attributes.Int("POSITION"), 3);
         int count = positions.Length / 3, start = _vertices.Count;
         var normals = attributes.Int("NORMAL") is >= 0 and var na ? _gltf.ReadFloats(na, 3) : new float[count * 3];
-        var uvs = attributes.Int("TEXCOORD_0") is >= 0 and var ta ? _gltf.ReadFloats(ta, 2) : new float[count * 2];
+        var uvs = attributes.Int($"TEXCOORD_{material.TexCoord}") is >= 0 and var ta ? _gltf.ReadFloats(ta, 2) : new float[count * 2];
         var pose = VertexPose(nodeIndex, node, primitive, count);
 
         var matrices = new Matrix4x4[count];
@@ -115,7 +100,7 @@ internal sealed class VrmMeshBuilder(
             {
                 Position = position,
                 Normal = normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY,
-                Uv = new Vector2(uvs[i * 2] * uvTransform.Z + uvTransform.X, uvs[i * 2 + 1] * uvTransform.W + uvTransform.Y),
+                Uv = Vector2.Transform(new Vector2(uvs[i * 2], uvs[i * 2 + 1]), material.UvTransform),
                 EdgeScale = 1,
             };
             weights.Clear();
@@ -153,7 +138,7 @@ internal sealed class VrmMeshBuilder(
     private Func<int, (Matrix4x4 Matrix, List<(int Bone, float Weight)> Influences)> VertexPose(
         int nodeIndex, GltfNode node, JsonElement primitive, int count)
     {
-        var sets = node.Skin >= 0 ? ReadSkin(_gltf, primitive).ToArray() : [];
+        var sets = node.Skin >= 0 ? GltfSkin.ReadWeights(_gltf, primitive).ToArray() : [];
         if (sets.Length == 0)
         {
             // A rigid mesh, e.g. glasses attached to the head.
@@ -161,10 +146,7 @@ internal sealed class VrmMeshBuilder(
             var rigid = (world[nodeIndex], new List<(int, float)> { (bone >= 0 ? bone : skeleton.Center, 1f) });
             return _ => rigid;
         }
-        var skin = _gltf.Root.Items("skins")[node.Skin];
-        var joints = skin.Items("joints").Select(j => j.GetInt32()).ToArray();
-        var inverse = skin.Int("inverseBindMatrices") is >= 0 and var ib ? _gltf.ReadFloats(ib, 16) : null;
-        var matrices = joints.Select((j, k) => (inverse is null ? Matrix4x4.Identity : MatrixAt(inverse, k)) * world[j]).ToArray();
+        var (joints, matrices) = GltfSkin.ReadJoints(_gltf, node.Skin, world);
         return i =>
         {
             var sum = new Matrix4x4();
@@ -200,10 +182,4 @@ internal sealed class VrmMeshBuilder(
     }
 
     private static Vector3 At(float[] a, int i) => new(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
-
-    private static Matrix4x4 MatrixAt(float[] a, int i)
-    {
-        var m = a.AsSpan(i * 16, 16);
-        return new Matrix4x4(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
-    }
 }

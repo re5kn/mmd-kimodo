@@ -33,6 +33,6 @@ async function walk(entry: FileSystemEntry, prefix: string, out: UploadFile[]): 
 }
 
 /** Model files, or a ZIP that should contain one. */
-export const isModelFile = (f: UploadFile) => /\.(pmx|vrm|zip)$/i.test(f.file.name);
+export const isModelFile = (f: UploadFile) => /\.(pmx|vrm|glb|zip)$/i.test(f.file.name);
 
 export const isMotionFile = (f: UploadFile) => f.file.name.toLowerCase().endsWith('.vmd');
