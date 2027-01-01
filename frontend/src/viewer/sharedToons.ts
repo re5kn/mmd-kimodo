@@ -102,3 +102,8 @@ export function sharedToonIndexFromPath(path: string | undefined): number | null
   const m = /(?:^|[\\/])toon(0[1-9]|10)\.bmp$/i.exec(path ?? '');
   return m ? Number(m[1]) - 1 : null;
 }
+
+/** Textures that were not among the uploaded files. MMD's own toon01..toon10 are expected to be missing. */
+export function missingTexturePaths(textures: readonly { path: string; url: string | null }[]): string[] {
+  return textures.filter((t) => !t.url && sharedToonIndexFromPath(t.path) === null).map((t) => t.path);
+}

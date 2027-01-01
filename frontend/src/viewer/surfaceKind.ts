@@ -91,3 +91,6 @@ export function classifySurfaces(materials: SurfaceInput[]): SurfaceKind[] {
     return main && decalTextures.has(main) ? 'decal' : 'cloth';
   });
 }
+
+/** Surface of a prop's material: metal and gems by name, everything else a plain matte one. */
+export const propSurface = (kind: SurfaceKind): SurfaceKind => (kind === 'metal' || kind === 'gem' ? kind : 'cloth');

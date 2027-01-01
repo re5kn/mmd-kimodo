@@ -6,7 +6,8 @@ namespace MmdKimodo.Api.Services;
 
 /// <summary>
 /// Keeps uploaded model folders (PMX + textures) on disk so the viewer can
-/// fetch textures by URL. Only the most recent uploads are kept.
+/// fetch textures by URL. Only the most recently used uploads are kept, and
+/// those the client says it still shows.
 /// </summary>
 public sealed class UploadStore
 {
@@ -28,7 +29,7 @@ public sealed class UploadStore
     {
         public required string Id { get; init; }
         public required string Dir { get; init; }
-        public DateTime Created { get; } = DateTime.UtcNow;
+        public DateTime LastUsed { get; internal set; } = DateTime.UtcNow;
         /// <summary>lower-case normalized relative path -> actual relative path ('/' separated).</summary>
         public ConcurrentDictionary<string, string> Files { get; } = new();
 
@@ -41,9 +42,15 @@ public sealed class UploadStore
             .ToArray();
     }
 
-    public Upload? Get(string id) => _uploads.TryGetValue(id, out var u) ? u : null;
+    public Upload? Get(string id)
+    {
+        if (!_uploads.TryGetValue(id, out var u)) return null;
+        u.LastUsed = DateTime.UtcNow;
+        return u;
+    }
 
-    public async Task<Upload> CreateAsync(IReadOnlyList<(string RelativePath, IFormFile File)> files, CancellationToken ct)
+    /// <param name="inUse">Uploads that must stay however many there are (the models on screen).</param>
+    public async Task<Upload> CreateAsync(IReadOnlyList<(string RelativePath, IFormFile File)> files, IReadOnlyCollection<string> inUse, CancellationToken ct)
     {
         var id = Guid.NewGuid().ToString("N");
         var dir = Path.Combine(_root, id);
@@ -77,7 +84,7 @@ public sealed class UploadStore
         }
 
         _uploads[id] = upload;
-        Evict();
+        Evict([.. inUse, id]);
         return upload;
     }
 
@@ -168,9 +175,10 @@ public sealed class UploadStore
         return matches.Length == 1 ? matches[0] : null;
     }
 
-    private void Evict()
+    private void Evict(HashSet<string> keep)
     {
-        foreach (var old in _uploads.Values.OrderByDescending(u => u.Created).Skip(_maxUploads).ToArray())
+        foreach (var old in _uploads.Values.Where(u => !keep.Contains(u.Id))
+            .OrderByDescending(u => u.LastUsed).Skip(Math.Max(_maxUploads - keep.Count, 0)).ToArray())
         {
             if (_uploads.TryRemove(old.Id, out _)) TryDelete(old.Dir);
         }

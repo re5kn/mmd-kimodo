@@ -39,6 +39,7 @@ api.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 // Upload a model: one or more files (PMX + textures, VRM, GLB, or a .zip of the model folder).
 // Optional form field "paths" (one per file, same order) carries folder-relative paths.
+// Optional form fields "inUse" name the uploads still on screen, whose files are kept.
 api.MapPost("/models", async (HttpRequest request, UploadStore store, CancellationToken ct) =>
 {
     if (!request.HasFormContentType) return Results.BadRequest(new { error = "multipart/form-data expected" });
@@ -50,7 +51,7 @@ api.MapPost("/models", async (HttpRequest request, UploadStore store, Cancellati
     UploadStore.Upload upload;
     try
     {
-        upload = await store.CreateAsync(files, ct);
+        upload = await store.CreateAsync(files, form["inUse"].OfType<string>().ToArray(), ct);
     }
     catch (InvalidDataException e)
     {

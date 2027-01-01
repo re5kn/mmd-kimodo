@@ -20,13 +20,14 @@ async function parseResponse<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function uploadModel(files: UploadFile[], pmx?: string): Promise<ModelDto> {
+/** `inUse`: upload ids of the models on screen, whose files the server must keep. */
+export async function uploadModel(files: UploadFile[], inUse: readonly string[] = []): Promise<ModelDto> {
   const form = new FormData();
   for (const f of files) {
     form.append('files', f.file, f.file.name);
     form.append('paths', f.path ?? f.file.name);
   }
-  if (pmx) form.append('pmx', pmx);
+  for (const id of new Set(inUse)) form.append('inUse', id);
   return parseResponse<ModelDto>(await fetch('/api/models', { method: 'POST', body: form }));
 }
 
